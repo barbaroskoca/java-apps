@@ -27,14 +27,14 @@
 
 ### Checklist
 
-- [ ]  Implement `InMemoryCache<K, V>`
-- [ ]  Store value + expiry timestamp
-- [ ]  Implement `put`, `get`, `remove`
-- [ ]  Add TTL expiration logic
-- [ ]  Background cleaner thread using `ScheduledExecutorService`
-- [ ]  Add hit/miss metrics
-- [ ]  Add LRU eviction (optional)
-- [ ]  Write unit tests (expiry & concurrency)
+- [X]  Implement `InMemoryCache<K, V>`
+- [X]  Store value + expiry timestamp
+- [X]  Implement `put`, `get`, `remove`
+- [X]  Add TTL expiration logic
+- [-]  Background cleaner thread using `ScheduledExecutorService`
+- [-]  Add hit/miss metrics
+- [-]  Add LRU eviction (optional)
+- [X]  Write unit tests (expiry & concurrency)
 
 ---
 
@@ -48,12 +48,12 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Define sample domain model (`User`, `Order`, etc.)
-- [ ]  Implement `filter(Predicate)`
-- [ ]  Implement `sort(Comparator)`
-- [ ]  Implement `paginate(page, size)`
-- [ ]  Build fluent DSL
-- [ ]  Add basic benchmarks for sorting/querying
+- [X]  Define sample domain model (`User`, `Order`, etc.)
+- [X]  Implement `filter(Predicate)`
+- [X]  Implement `sort(Comparator)`
+- [X]  Implement `paginate(page, size)`
+- [X]  Build fluent DSL
+- [X]  Add basic benchmarks for sorting/querying
 
 ---
 
