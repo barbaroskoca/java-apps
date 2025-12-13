@@ -49,15 +49,14 @@ public class UserTest {
         assertEquals("Jess", actual.getLast().getFirstname());
     }
 
-    // 1. Helper method to generate bulk data
     private List<User> generateRandomUsers(int count) {
         List<User> generated = new ArrayList<>(count);
         Random random = new Random();
         for (int i = 0; i < count; i++) {
-            // Create random-ish data to force the sorter to actually work
-            String name = "User" + random.nextInt(100000);
+            // Create random data to force the sorter to actually work
+            String name = "User" + random.nextInt(100_000);
             LocalDate dob = LocalDate.of(1950 + random.nextInt(50), 1 + random.nextInt(12), 1 + random.nextInt(28));
-            generated.add(new User(name, "Doe", dob));
+            generated.add(new User(name, "Koca", dob));
         }
         return generated;
     }
