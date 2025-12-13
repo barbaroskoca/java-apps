@@ -1,0 +1,231 @@
+#  BACKEND CODING STUDY PLAN
+
+# **Timeline: 7 Dec 2025 → 25 Jan 2026**
+
+(8 weekends / 16 focused days)
+
+---
+
+# ✅ WEEKEND 1 — FOUNDATIONAL SYSTEMS THINKING
+
+## **Day 1 — Saturday (Optional Prep Day)**
+
+*(Only if you want to start on the Saturday before December 7)*
+
+- [ ]  Review Java Collections
+- [ ]  Review generics + immutability
+- [ ]  Prepare project folder + modules
+
+---
+
+## **Day 2 — Sunday, 7 Dec 2025 — In-Memory Cache (TTL + Eviction)**
+
+### Major Goals
+
+- Build a TTL cache
+- Understand eviction + cleanup strategy
+
+### Checklist
+
+- [ ]  Implement `InMemoryCache<K, V>`
+- [ ]  Store value + expiry timestamp
+- [ ]  Implement `put`, `get`, `remove`
+- [ ]  Add TTL expiration logic
+- [ ]  Background cleaner thread using `ScheduledExecutorService`
+- [ ]  Add hit/miss metrics
+- [ ]  Add LRU eviction (optional)
+- [ ]  Write unit tests (expiry & concurrency)
+
+---
+
+# ✅ WEEKEND 2 — DATA PROCESSING & QUERY PIPELINES
+
+## **Day 3 — Saturday, 13 Dec 2025 — Simple Query Engine**
+
+### Goals
+
+Filtering, sorting, pagination.
+
+### Checklist
+
+- [ ]  Define sample domain model (`User`, `Order`, etc.)
+- [ ]  Implement `filter(Predicate)`
+- [ ]  Implement `sort(Comparator)`
+- [ ]  Implement `paginate(page, size)`
+- [ ]  Build fluent DSL
+- [ ]  Add basic benchmarks for sorting/querying
+
+---
+
+## **Day 4 — Sunday, 14 Dec 2025 — Indexing + Optimisation**
+
+### Checklist
+
+- [ ]  Add optional index structures (e.g., Map-based index)
+- [ ]  Compare indexed vs non-indexed performance
+- [ ]  Add simple query planner heuristics
+- [ ]  Document complexity (O(N), O(log N))
+- [ ]  Add tests for indexing correctness
+
+---
+
+# ✅ WEEKEND 3 — CONCURRENCY FOUNDATIONS
+
+## **Day 5 — Saturday, 20 Dec 2025 — Java Concurrency Deep Dive**
+
+### Checklist
+
+- [ ]  Practice `ReentrantLock`, `ReadWriteLock`
+- [ ]  Explore race conditions intentionally
+- [ ]  Fix using synchronisation & atomics
+- [ ]  Build simple thread-safe counters
+- [ ]  Write stress tests (100+ threads)
+
+---
+
+## **Day 6 — Sunday, 21 Dec 2025 — Job Scheduler**
+
+### Checklist
+
+- [ ]  Implement scheduling queue (min-heap or priority queue)
+- [ ]  Worker thread pulls next task
+- [ ]  Implement `scheduleAtFixedRate`
+- [ ]  Implement `scheduleWithFixedDelay`
+- [ ]  Add safe shutdown handling
+- [ ]  Add drift prevention logic
+- [ ]  Add backpressure rules (optional)
+
+---
+
+# ✅ WEEKEND 4 — CONCURRENCY PART 2
+
+## **Day 7 — Saturday, 27 Dec 2025 — Request Deduplicator**
+
+### Checklist
+
+- [ ]  Use `ConcurrentHashMap<Key, CompletableFuture<V>>`
+- [ ]  Only one backend call per key at a time
+- [ ]  Handle failures + timeout cleanup
+- [ ]  Implement TTL invalidation
+- [ ]  Add load test (multiple concurrent requests same key)
+
+---
+
+## **Day 8 — Sunday, 28 Dec 2025 — Dedup Hardening**
+
+### Checklist
+
+- [ ]  Add request batching
+- [ ]  Handle 1000+ simultaneous callers
+- [ ]  Add metrics (dedup hits, backend calls avoided)
+- [ ]  Document distributed dedup using Redis locks
+
+---
+
+# ✅ WEEKEND 5 — RESILIENCE ENGINEERING
+
+## **Day 9 — Saturday, 3 Jan 2026 — Circuit Breaker**
+
+### Checklist
+
+- [ ]  Implement state machine: Closed → Open → Half-Open
+- [ ]  Track sliding window of errors
+- [ ]  Implement threshold logic
+- [ ]  Add probes in half-open state
+- [ ]  Add atomic transitions
+
+---
+
+## **Day 10 — Sunday, 4 Jan 2026 — Hardening + Observability**
+
+### Checklist
+
+- [ ]  Add fallback handling
+- [ ]  Implement retry strategy with jitter
+- [ ]  Add logs for state transitions
+- [ ]  Add metrics (open count, fail %, successes)
+- [ ]  Write unit tests for all transitions
+
+---
+
+# ✅ WEEKEND 6 — FEATURE FLAGS & STORAGE SYSTEM
+
+## **Day 11 — Saturday, 10 Jan 2026 — Build Feature Flag System**
+
+### Checklist
+
+- [ ]  Implement flag model
+- [ ]  Attribute-based targeting rules
+- [ ]  Percentage rollout (0–100%)
+- [ ]  Integrate your TTL cache from Weekend 1
+- [ ]  Pull updates periodically (polling model)
+
+---
+
+## **Day 12 — Sunday, 11 Jan 2026 — Multi-Env + Versioning**
+
+### Checklist
+
+- [ ]  Add multi-env support (dev/staging/prod)
+- [ ]  Add push-based update model
+- [ ]  Add version history
+- [ ]  Add audit logs
+- [ ]  Add fallback / default flag behavior
+
+---
+
+# ✅ WEEKEND 7 — EVENT SYSTEMS
+
+## **Day 13 — Saturday, 17 Jan 2026 — In-Memory Pub/Sub**
+
+### Checklist
+
+- [ ]  Create topics & subscriber registry
+- [ ]  Asynchronous message delivery
+- [ ]  Handle slow subscribers (buffer vs drop)
+- [ ]  Add unsubscribe support
+- [ ]  Write load test
+
+---
+
+## **Day 14 — Sunday, 18 Jan 2026 — Backpressure + Durability**
+
+### Checklist
+
+- [ ]  File-backed persistence (simple log)
+- [ ]  Consumer offsets
+- [ ]  Replay messages
+- [ ]  Partition topics (optional Kafka-style)
+- [ ]  Document design decisions
+
+---
+
+# ✅ WEEKEND 8 — ROUTING + FINAL SYSTEM INTEGRATION
+
+## **Day 15 — Saturday, 24 Jan 2026 — Build Load Balancer**
+
+### Checklist
+
+- [ ]  Implement round-robin routing
+- [ ]  Implement weighted routing
+- [ ]  Health check pings
+- [ ]  Failure detection
+- [ ]  Sticky session implementation
+- [ ]  Testing under random failure
+
+---
+
+## **Day 16 — Sunday, 25 Jan 2026 — System Integration + Final Review**
+
+### Checklist
+
+- [ ]  Integrate:
+    - [ ]  Load balancer
+    - [ ]  Circuit breaker
+    - [ ]  Rate limiter
+    - [ ]  Deduplicator
+    - [ ]  Feature flags
+- [ ]  Architecture diagram: component interactions
+- [ ]  Document trade-offs & patterns learned
+- [ ]  Run mock interview with your own components
+- [ ]  Identify weak areas & create improvement plan
