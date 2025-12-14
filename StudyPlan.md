@@ -65,7 +65,7 @@ Filtering, sorting, pagination.
 - [X]  Compare indexed vs non-indexed performance
 - [X]  Add simple query planner heuristics
 - [X]  Document complexity (O(N), O(log N))
-- [ ]  Add tests for indexing correctness
+- [X]  Add tests for indexing correctness
 
 ---
 
