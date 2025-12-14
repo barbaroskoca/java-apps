@@ -61,10 +61,10 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Add optional index structures (e.g., Map-based index)
-- [ ]  Compare indexed vs non-indexed performance
-- [ ]  Add simple query planner heuristics
-- [ ]  Document complexity (O(N), O(log N))
+- [X]  Add optional index structures (e.g., Map-based index)
+- [X]  Compare indexed vs non-indexed performance
+- [X]  Add simple query planner heuristics
+- [X]  Document complexity (O(N), O(log N))
 - [ ]  Add tests for indexing correctness
 
 ---
