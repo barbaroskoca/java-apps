@@ -27,7 +27,7 @@ public class QueryEngineChainableTest {
         List<Integer> result = query
                 .filter(n -> n > 5)
                 .sort((a, b) -> b - a) // Descending
-                .list(1, 2);
+                .toList(1, 2);
 
         assertEquals(2, result.size());
         assertEquals(20, result.get(0));

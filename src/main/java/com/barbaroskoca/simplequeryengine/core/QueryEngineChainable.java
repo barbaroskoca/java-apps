@@ -33,12 +33,21 @@ public class QueryEngineChainable<T> {
         return this;
     }
 
-    public List<T> list(int page, int size) {
-        // paginate will be the last method to be called so we keep it List.
+    /**
+     * When pagination required toList will provide that solution
+     *  @param page int
+     *  @param size int
+     */
+    public List<T> toList(int page, int size) {
+        // Pagination will be applied
         return this.data.stream()
                 .skip((long) (page - 1) * size)
                 .limit(size)
                 .collect(Collectors.toList());
+    }
+
+    public List<T> toList() {
+        return new ArrayList<>(this.data);
     }
 
 }
