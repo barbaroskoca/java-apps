@@ -1,4 +1,4 @@
-package com.barbaroskoca.jobscheduler;
+package com.barbaroskoca.jobschedulerprep;
 
 import java.time.Instant;
 import java.util.Collections;

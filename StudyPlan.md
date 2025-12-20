@@ -75,7 +75,7 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Practice `ReentrantLock`, `ReadWriteLock`
+- [X]  Practice `ReentrantLock`, `ReadWriteLock`
 - [ ]  Explore race conditions intentionally
 - [ ]  Fix using synchronisation & atomics
 - [ ]  Build simple thread-safe counters

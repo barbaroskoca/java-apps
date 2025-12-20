@@ -1,4 +1,4 @@
-package com.barbaroskoca.jobscheduler;
+package com.barbaroskoca.jobschedulerprep;
 
 import java.util.ArrayDeque;
 import java.util.Queue;
