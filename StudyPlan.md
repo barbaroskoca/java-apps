@@ -76,8 +76,8 @@ Filtering, sorting, pagination.
 ### Checklist
 
 - [X]  Practice `ReentrantLock`, `ReadWriteLock`
-- [ ]  Explore race conditions intentionally
-- [ ]  Fix using synchronisation & atomics
+- [X]  Explore race conditions intentionally
+- [X]  Fix using synchronisation & atomics
 - [ ]  Build simple thread-safe counters
 - [ ]  Write stress tests (100+ threads)
 
