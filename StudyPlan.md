@@ -78,8 +78,8 @@ Filtering, sorting, pagination.
 - [X]  Practice `ReentrantLock`, `ReadWriteLock`
 - [X]  Explore race conditions intentionally
 - [X]  Fix using synchronisation & atomics
-- [ ]  Build simple thread-safe counters
-- [ ]  Write stress tests (100+ threads)
+- [X]  Build simple thread-safe counters
+- [X]  Write stress tests (100+ threads)
 
 ---
 
