@@ -87,8 +87,8 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Implement scheduling queue (min-heap or priority queue)
-- [ ]  Worker thread pulls next task
+- [X]  Implement scheduling queue (min-heap or priority queue)
+- [X]  Worker thread pulls next task
 - [ ]  Implement `scheduleAtFixedRate`
 - [ ]  Implement `scheduleWithFixedDelay`
 - [ ]  Add safe shutdown handling
