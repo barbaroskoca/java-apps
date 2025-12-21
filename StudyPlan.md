@@ -87,11 +87,11 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Implement scheduling queue (min-heap or priority queue)
-- [ ]  Worker thread pulls next task
-- [ ]  Implement `scheduleAtFixedRate`
-- [ ]  Implement `scheduleWithFixedDelay`
-- [ ]  Add safe shutdown handling
+- [X]  Implement scheduling queue (min-heap or priority queue)
+- [X]  Worker thread pulls next task
+- [X]  Implement `scheduleAtFixedRate`
+- [X]  Implement `scheduleWithFixedDelay`
+- [X]  Add safe shutdown handling
 - [ ]  Add drift prevention logic
 - [ ]  Add backpressure rules (optional)
 
