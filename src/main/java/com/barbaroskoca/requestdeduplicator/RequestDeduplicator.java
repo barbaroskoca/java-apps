@@ -28,12 +28,20 @@ public class RequestDeduplicator<K, V> {
     // A poole for cleanup ops
     private final Executor cleanupExecutor = ForkJoinPool.commonPool();
 
+    // Configure the operation timeout
+    private final long operationTimeoutSeconds = 5;
+
+    // Using a Scheduled service for Timeout management.
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+
     public CompletableFuture<V> deduplicate(K key, Supplier<CompletableFuture<V>> operation) {
         CompletableFuture<V> future = inFlightRequests.computeIfAbsent(key, k->{
            System.out.println("Starting operation for key: " + k);
-           CompletableFuture<V> resultFuture = operation.get()
+           CompletableFuture<V> resultFuture = operation.get();
                    // handling the timeout for now 5 seconds
-                   .orTimeout(5, TimeUnit.SECONDS);
+
+            CompletableFuture<V> timedFuture = resultFuture
+                   .orTimeout(operationTimeoutSeconds, TimeUnit.SECONDS);
 
            // handles success or failure/exception
            resultFuture.whenCompleteAsync((result, throwable) -> {
@@ -44,5 +52,9 @@ public class RequestDeduplicator<K, V> {
         });
 
         return future;
+    }
+
+    public void shutdown() {
+        this.scheduler.shutdown();
     }
 }

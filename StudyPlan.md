@@ -107,8 +107,8 @@ Filtering, sorting, pagination.
 - [X]  Only one backend call per key at a time
 - [X]  Handle failures 
 - [X]  Handle timeout 
-- [ ]  Implement TTL invalidation
-- [ ]  Add load test (multiple concurrent requests same key)
+- [X]  Implement TTL invalidation
+- [X]  Add load test (multiple concurrent requests same key)
 
 ---
 
