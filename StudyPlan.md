@@ -92,8 +92,8 @@ Filtering, sorting, pagination.
 - [X]  Implement `scheduleAtFixedRate`
 - [X]  Implement `scheduleWithFixedDelay`
 - [X]  Add safe shutdown handling
-- [ ]  Add drift prevention logic
-- [ ]  Add backpressure rules (optional)
+- [X]  Add drift prevention logic
+- [X]  Add backpressure rules (optional)
 
 ---
 

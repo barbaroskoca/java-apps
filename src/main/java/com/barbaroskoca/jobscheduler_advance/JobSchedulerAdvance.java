@@ -1,13 +1,21 @@
 package com.barbaroskoca.jobscheduler_advance;
 
 import java.util.PriorityQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class JobSchedulerAdvance {
     private final PriorityQueue<ScheduleTask> taskQueue = new PriorityQueue<>();
     private final SchedulerWorker worker;
 
+    // To implement BackPressure rules we will implement an executor.
+    private final ExecutorService executor;
+
     public JobSchedulerAdvance() {
-        this.worker = new SchedulerWorker(taskQueue);
+        // The core worker is single-threaded (SchedulerWorker)
+        // The execution is managed by a fixed-size thread pool (The backpressure limiter)
+        this.executor = Executors.newFixedThreadPool(4); // Example limit 4 concurrent tasks.
+        this.worker = new SchedulerWorker(taskQueue, executor);
         this.worker.start();
 
         System.out.println("Job scheduler worker is started.");
@@ -37,6 +45,8 @@ public class JobSchedulerAdvance {
 
     public void shutdown() {
         this.worker.shutdown();
+        // must shut down the executor as well.
+        this.executor.shutdown();
     }
 
 

@@ -1,13 +1,16 @@
 package com.barbaroskoca.jobscheduler_advance;
 
 import java.util.PriorityQueue;
+import java.util.concurrent.ExecutorService;
 
 public class SchedulerWorker extends Thread {
     private final PriorityQueue<ScheduleTask> taskQueue;
     private volatile boolean running = true;
+    private final ExecutorService executor;
 
-    public SchedulerWorker(PriorityQueue<ScheduleTask> taskQueue) {
+    public SchedulerWorker(PriorityQueue<ScheduleTask> taskQueue, ExecutorService executor ) {
         this.taskQueue = taskQueue;
+        this.executor = executor;
     }
 
     @Override
@@ -43,20 +46,23 @@ public class SchedulerWorker extends Thread {
                 }
 
                 if (task != null) {
-                    long executionStart = System.currentTimeMillis();
-                    task.getJob().run();
+                    ScheduleTask finalTask = task;
+                    executor.submit(() -> {
+                        long executionStart = System.currentTimeMillis();
+                        finalTask.getJob().run();
 
-                    // Reschedule the task
-                    if (task.getPeriod() > 0) {
-                        task.updateNextExecutionTime(executionStart);
+                        // Reschedule the task
+                        if (finalTask.getPeriod() > 0 && running) {
+                            finalTask.updateNextExecutionTime(executionStart);
 
-                        synchronized(taskQueue) {
-                            taskQueue.add(task);
+                            synchronized (taskQueue) {
+                                taskQueue.add(finalTask);
 
-                            // Notify the waiting thread
-                            taskQueue.notify();
+                                // Notify the waiting thread
+                                taskQueue.notify();
+                            }
                         }
-                    }
+                    });
                 }
             }
         }
