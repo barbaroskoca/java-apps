@@ -5,9 +5,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class RequestDeduplicatorTest {
     private RequestDeduplicator<String, String> deduplicator;
@@ -65,5 +65,30 @@ public class RequestDeduplicatorTest {
         assertTrue(executor.awaitTermination(1, TimeUnit.SECONDS));
 
         assertEquals(1, executionCount.get(), "Despite 10 requests, should have one operation executed.");
+    }
+
+    @Test
+    void failedRequest_shouldCleanupAndAllowRerun() throws InterruptedException, ExecutionException {
+        // A failing operation to simulate
+        Supplier<CompletableFuture<String>> failingOperation = () -> {
+            executionCount.incrementAndGet();
+            return CompletableFuture.failedFuture(new RuntimeException("Simulated network error"));
+        };
+
+        CompletableFuture<String> firstFuture = deduplicator.deduplicate(TEST_KEY, failingOperation);
+
+        ExecutionException firstException = assertThrows(ExecutionException.class, firstFuture::get);
+
+        assertTrue(firstException.getCause().getMessage().contains("Simulated network error"));
+        assertEquals(1, executionCount.get(), "Should only called once");
+
+        // Wait for a moment let cleanup the handler (whenComplete)
+        Thread.sleep(200);
+
+        CompletableFuture<String> secondFuture = deduplicator.deduplicate(TEST_KEY, this::expensiveOperation);
+
+        assertEquals(SUCCESS_RESULT, secondFuture.get());
+
+        assertEquals(2, executionCount.get(), "The op must run after the cleanup");
     }
 }

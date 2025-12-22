@@ -17,9 +17,7 @@ package com.barbaroskoca.requestdeduplicator;
 
  */
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.*;
 import java.util.function.Supplier;
 
 public class RequestDeduplicator<K, V> {
@@ -27,16 +25,21 @@ public class RequestDeduplicator<K, V> {
     // Core logic
     private final ConcurrentMap<K, CompletableFuture<V>> inFlightRequests = new ConcurrentHashMap<>();
 
+    // A poole for cleanup ops
+    private final Executor cleanupExecutor = ForkJoinPool.commonPool();
+
     public CompletableFuture<V> deduplicate(K key, Supplier<CompletableFuture<V>> operation) {
         CompletableFuture<V> future = inFlightRequests.computeIfAbsent(key, k->{
            System.out.println("Starting operation for key: " + k);
-           CompletableFuture<V> resultFuture = operation.get();
+           CompletableFuture<V> resultFuture = operation.get()
+                   // handling the timeout for now 5 seconds
+                   .orTimeout(5, TimeUnit.SECONDS);
 
            // handles success or failure/exception
-           resultFuture.whenComplete((result, throwable) -> {
+           resultFuture.whenCompleteAsync((result, throwable) -> {
               System.out.println("Cleaning up key: " + k + ". Success: " + (throwable == null));
               inFlightRequests.remove(k);
-           });
+           }, cleanupExecutor);
            return resultFuture;
         });
 
