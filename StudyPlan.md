@@ -103,9 +103,10 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Use `ConcurrentHashMap<Key, CompletableFuture<V>>`
-- [ ]  Only one backend call per key at a time
-- [ ]  Handle failures + timeout cleanup
+- [X]  Use `ConcurrentHashMap<Key, CompletableFuture<V>>`
+- [X]  Only one backend call per key at a time
+- [X]  Handle failures 
+- [ ]  Handle timeout 
 - [ ]  Implement TTL invalidation
 - [ ]  Add load test (multiple concurrent requests same key)
 
