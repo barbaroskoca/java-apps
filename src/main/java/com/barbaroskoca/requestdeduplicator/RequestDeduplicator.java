@@ -44,11 +44,11 @@ public class RequestDeduplicator<K, V> {
                    .orTimeout(operationTimeoutSeconds, TimeUnit.SECONDS);
 
            // handles success or failure/exception
-           resultFuture.whenCompleteAsync((result, throwable) -> {
+            timedFuture.whenCompleteAsync((result, throwable) -> {
               System.out.println("Cleaning up key: " + k + ". Success: " + (throwable == null));
               inFlightRequests.remove(k);
            }, cleanupExecutor);
-           return resultFuture;
+           return timedFuture;
         });
 
         return future;
