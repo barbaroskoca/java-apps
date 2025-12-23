@@ -19,8 +19,6 @@ class BatchItem<K, V> {
 
 public class RequestDeduplicatorBatch<K, V> {
     private final ConcurrentMap<K, CompletableFuture<V>> inFlightRequests = new ConcurrentHashMap<>();
-    private final Executor cleanupExecutor = ForkJoinPool.commonPool();
-    private final long operationTimeoutSeconds = 5;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
     // Batching fields
@@ -39,6 +37,10 @@ public class RequestDeduplicatorBatch<K, V> {
     }
 
     private final BulkOperation<K, V> bulkOperation;
+
+    // Use a fixed-size pool for the expensive I/O operation
+    private final ExecutorService bulkOperationExecutor =
+            Executors.newFixedThreadPool(Math.min(10, Runtime.getRuntime().availableProcessors() * 2));
 
     public RequestDeduplicatorBatch(BulkOperation<K,V> bulkOperation, long batchIntervalMs) {
         this.bulkOperation = bulkOperation;
@@ -66,6 +68,7 @@ public class RequestDeduplicatorBatch<K, V> {
             return;
         }
 
+        CompletableFuture.runAsync(() -> {
         // 2. Extract batch item keys
         List<K> keysToFetch = batchItems.stream().map(item -> item.key).toList();
 
@@ -96,6 +99,7 @@ public class RequestDeduplicatorBatch<K, V> {
                 this.inFlightRequests.remove(item.key);
             }
         }
+        }, bulkOperationExecutor); // <--- Execute on the dedicated pool
     }
 
     public CompletableFuture<V> deduplicate(K key, Supplier<CompletableFuture<V>> operation) {

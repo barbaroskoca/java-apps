@@ -117,7 +117,7 @@ Filtering, sorting, pagination.
 ### Checklist
 
 - [X]  Add request batching
-- [ ]  Handle 1000+ simultaneous callers
+- [X]  Handle 1000+ simultaneous callers
 - [ ]  Add metrics (dedup hits, backend calls avoided)
 - [ ]  Document distributed dedup using Redis locks
 
