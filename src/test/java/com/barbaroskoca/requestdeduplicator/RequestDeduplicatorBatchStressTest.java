@@ -118,5 +118,23 @@ class RequestDeduplicatorBatchStressTest {
 
         // ASSERT 3: The core test—Deduplication must be perfect
         assertEquals(1, bulkExecutionCount.get(), "Despite " + NUM_CALLERS + " callers, the bulk operation must run ONLY ONCE.");
+
+        // ASSERT 4: Verify the metrics
+        RequestDeduplicatorBatch.Metrics metrics = deduplicator.getMetrics();
+
+        System.out.println("\n--- Deduplicator Metrics ---");
+        System.out.println("Total Requests: " + metrics.totalRequests());
+        System.out.println("Bulk Executions: " + metrics.bulkExecutions());
+        System.out.println("Calls Avoided: " + metrics.getAvoidedCalls());
+        System.out.println("Deduplication Efficiency: " +
+                (100.0 * metrics.getAvoidedCalls() / metrics.totalRequests()) + "%");
+
+// Critical Metric Assertions:
+        assertEquals(NUM_CALLERS, metrics.totalRequests(),
+                "Total requests metric should match the number of callers.");
+        assertEquals(1, metrics.bulkExecutions(),
+                "Bulk executions must be 1 due to perfect deduplication and batching.");
+        assertEquals(NUM_CALLERS - 1, metrics.getAvoidedCalls(),
+                "Avoided calls should be N-1.");
     }
 }

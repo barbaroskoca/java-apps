@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
 class BatchItem<K, V> {
@@ -42,6 +43,10 @@ public class RequestDeduplicatorBatch<K, V> {
     private final ExecutorService bulkOperationExecutor =
             Executors.newFixedThreadPool(Math.min(10, Runtime.getRuntime().availableProcessors() * 2));
 
+    // --- Metrics ---
+    private final LongAdder totalRequests = new LongAdder();
+    private final LongAdder bulkExecutions = new LongAdder();
+
     public RequestDeduplicatorBatch(BulkOperation<K,V> bulkOperation, long batchIntervalMs) {
         this.bulkOperation = bulkOperation;
         this.startBatchProcessor();
@@ -69,10 +74,11 @@ public class RequestDeduplicatorBatch<K, V> {
         }
 
         CompletableFuture.runAsync(() -> {
+        // Request counter for metrics
+        bulkExecutions.increment();
+
         // 2. Extract batch item keys
         List<K> keysToFetch = batchItems.stream().map(item -> item.key).toList();
-
-
         try {
             // 3. Execute the expensive queue operation
             Map<K,V> results = bulkOperation.fetchBulk(keysToFetch);
@@ -103,6 +109,9 @@ public class RequestDeduplicatorBatch<K, V> {
     }
 
     public CompletableFuture<V> deduplicate(K key, Supplier<CompletableFuture<V>> operation) {
+        // request counter for metrics
+        totalRequests.increment();
+
         CompletableFuture<V> future = inFlightRequests.computeIfAbsent(key, k->{
             System.out.println("Starting operation for key with batch: " + k);
 
@@ -119,4 +128,21 @@ public class RequestDeduplicatorBatch<K, V> {
     public void shutdown() {
         this.scheduler.shutdown();
     }
+
+    public Metrics getMetrics() {
+        long requests = totalRequests.sum();
+        long executions = bulkExecutions.sum();
+
+        return new Metrics(requests, executions);
+    }
+
+    public record Metrics(
+            long totalRequests,
+            long bulkExecutions
+    ) {
+        public long getAvoidedCalls() {
+            return Math.max(0, totalRequests - bulkExecutions);
+        }
+    }
+
 }

@@ -118,7 +118,7 @@ Filtering, sorting, pagination.
 
 - [X]  Add request batching
 - [X]  Handle 1000+ simultaneous callers
-- [ ]  Add metrics (dedup hits, backend calls avoided)
+- [X]  Add metrics (dedup hits, backend calls avoided)
 - [ ]  Document distributed dedup using Redis locks
 
 ---
