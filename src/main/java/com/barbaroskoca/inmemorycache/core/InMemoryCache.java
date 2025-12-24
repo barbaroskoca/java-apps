@@ -3,10 +3,7 @@ import com.barbaroskoca.inmemorycache.domain.CacheEntry;
 import com.barbaroskoca.inmemorycache.domain.CacheStats;
 
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 
 public class InMemoryCache<K, V> {
     final Map<K, CacheEntry<V>> cacheMap;
@@ -17,22 +14,64 @@ public class InMemoryCache<K, V> {
 
     private final CacheStats stats;
 
-    public InMemoryCache() {
+    // Improve caching with adding LRU Eviction
+    private final int capacity;
+
+    // Stores the item for quick lookup and removal
+    private final ConcurrentLinkedDeque<K> linkedDeque;
+
+    public InMemoryCache(int capacity) {
         // concurrent has map handles the thread safety
         this.cacheMap = new ConcurrentHashMap<>();
         this.startBackgroundCleaner();
         this.stats = new CacheStats();
 
+        this.capacity = capacity > 0 ? capacity : 1000;
+        this.linkedDeque = new ConcurrentLinkedDeque<>();
+    }
+
+    // for backward compatibility we will keep default constructor
+    public InMemoryCache() {
+        this(1000);
+    }
+
+    public void updateLinkedDeque(K key) {
+        // To reorder the key to first level, we will remove and add
+        linkedDeque.remove(key);
+        linkedDeque.addFirst(key);
+    }
+
+    public void evictOverLimit() {
+        if(cacheMap.size() > capacity) {
+            K keyToEvict = linkedDeque.peekLast();
+
+            if(keyToEvict != null) {
+                CacheEntry entry = cacheMap.remove(keyToEvict);
+
+                if (entry != null) {
+                    linkedDeque.removeLast();
+                    System.out.println("LRI Eviction: Removed key: " + keyToEvict);
+                }
+            }
+        }
     }
 
     public void put(K key,V value) {
         CacheEntry<V> entry = new CacheEntry<>(value);
         cacheMap.put(key, entry);
+
+        updateLinkedDeque(key);
+
+        evictOverLimit();
     }
 
     public void put(K key,V value, long ttlSeconds) {
         CacheEntry<V> entry = new CacheEntry<>(value, ttlSeconds);
         cacheMap.put(key, entry);
+
+
+
+        evictOverLimit();
     }
 
     public V get(K key) {
@@ -47,9 +86,14 @@ public class InMemoryCache<K, V> {
         // key expired
         if(entry.isExpired()) {
             cacheMap.remove(key);
+
+            // remove from the deque
+            linkedDeque.remove(key);
             stats.recordMiss();
             return null;
         }
+
+        updateLinkedDeque(key);
 
         stats.recordHit();
         return entry.getValue();
@@ -57,6 +101,7 @@ public class InMemoryCache<K, V> {
 
     public void remove(K key) {
         cacheMap.remove(key);
+        linkedDeque.remove(key);
     }
 
     private void startBackgroundCleaner() {

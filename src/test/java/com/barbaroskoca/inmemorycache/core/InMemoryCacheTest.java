@@ -94,5 +94,22 @@ public class InMemoryCacheTest {
         assertEquals(4, cache.getStats().getTotalRequests());
         assertEquals(0.5, cache.getStats().getHitRatio());
     }
+
+    @Test
+    void testLRUEviction() {
+        cache = new InMemoryCache<>(2);
+        cache.put("Key1", "Val1");
+        cache.put("Key2", "Val2");
+
+        // K1 moved to first
+        assertEquals("Val1", cache.get( "Key1"));
+
+        cache.put( "Key3", "Val3");
+
+        assertNull(cache.get("K2"), "K2 should be evicted (LRU)");
+        assertEquals("Val1", cache.get("Key1"), "Key1 should still exist (MRU)");
+        assertEquals("Val3", cache.get("Key3"), "Key3 should still exist (Newest)");
+
+    }
 }
 

@@ -33,7 +33,7 @@
 - [X]  Add TTL expiration logic
 - [X]  Background cleaner thread using `ScheduledExecutorService`
 - [X]  Add hit/miss metrics
-- [-]  Add LRU eviction (optional)
+- [X]  Add LRU eviction (optional)
 - [X]  Write unit tests (expiry & concurrency)
 
 ---
