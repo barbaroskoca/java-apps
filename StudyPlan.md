@@ -12,9 +12,11 @@
 
 *(Only if you want to start on the Saturday before December 7)*
 
-- [ ]  Review Java Collections
-- [ ]  Review generics + immutability
-- [ ]  Prepare project folder + modules
+- [X]  Review Java Collections
+  - [X] Read Book - Head First Java - 3rd edition
+  - [X] Read Book - Effective Java - 3rd Edition
+- [X]  Review generics + immutability
+- [X]  Prepare project folder + modules
 
 ---
 
