@@ -31,9 +31,9 @@
 - [X]  Store value + expiry timestamp
 - [X]  Implement `put`, `get`, `remove`
 - [X]  Add TTL expiration logic
-- [-]  Background cleaner thread using `ScheduledExecutorService`
-- [-]  Add hit/miss metrics
-- [-]  Add LRU eviction (optional)
+- [X]  Background cleaner thread using `ScheduledExecutorService`
+- [X]  Add hit/miss metrics
+- [X]  Add LRU eviction (optional)
 - [X]  Write unit tests (expiry & concurrency)
 
 ---
