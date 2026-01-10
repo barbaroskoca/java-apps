@@ -143,7 +143,7 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Add fallback handling
+- [X]  Add fallback handling
 - [ ]  Implement retry strategy with jitter
 - [ ]  Add logs for state transitions
 - [ ]  Add metrics (open count, fail %, successes)

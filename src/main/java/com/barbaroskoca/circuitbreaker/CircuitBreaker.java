@@ -62,6 +62,11 @@ public class CircuitBreaker {
 
     // Executor
     public <T> T execute(Callable<T> operation) throws Exception {
+        return execute(operation, null);
+    }
+
+    // Executor with fallback
+    public <T> T execute(Callable<T> operation, Callable<T> fallback) throws Exception {
         State currentState = state.get();
 
         // Check if half open state can be tested - use atomic transition
@@ -69,6 +74,7 @@ public class CircuitBreaker {
             boolean shouldAttemptReset = lastFailureTime != null &&
                     Instant.now().isAfter(lastFailureTime.plus(timeout));
             if (shouldAttemptReset) {
+                // Atomic transition: only one thread will successfully transition from OPEN to HALF_OPEN
                 if (transitionState(State.OPEN, State.HALF_OPEN)) {
                     currentState = State.HALF_OPEN;
                 } else {
@@ -79,35 +85,68 @@ public class CircuitBreaker {
         }
 
         // HALF_OPEN state logic: Allow a limited number of probes
-        if(currentState == State.HALF_OPEN) {
+        if (currentState == State.HALF_OPEN) {
             // Only allow a limited number of calls (probes)
             if (halfOpenCallCount.get() >= halfOpenProbeLimit) {
-                // Reject if the probe limit is reached
+                // Reject if the probe limit is reached - use fallback if available
+                if (fallback != null) {
+                    return executeFallback(fallback);
+                }
                 throw new CircuitBreakerOpenException("Circuit breaker is HALF_OPEN - probe limit reached");
             }
             // Increment the count for the allowed probe
             halfOpenCallCount.incrementAndGet();
         }
 
-        // reject requests if the state is open
-        if(currentState == State.OPEN) {
+        // reject requests if the state is open - use fallback if available
+        if (currentState == State.OPEN) {
+            if (fallback != null) {
+                return executeFallback(fallback);
+            }
             throw new CircuitBreakerOpenException("Circuit breaker is OPEN");
         }
 
         try {
             T result = operation.call();
             onSuccess();
-
             return result;
         } catch (Exception e) {
             onFailure();
+            // Use fallback if available
+            if (fallback != null) {
+                return executeFallback(fallback);
+            }
             throw e;
+        }
+    }
+
+    /**
+     * Executes the fallback operation.
+     * Fallback failures are logged but don't affect circuit breaker state.
+     *
+     * @param fallback The fallback operation to execute
+     * @return The result of the fallback operation
+     * @throws Exception if the fallback also fails
+     */
+    private <T> T executeFallback(Callable<T> fallback) throws Exception {
+        try {
+            System.out.println("Executing fallback (Thread: " + Thread.currentThread().getName() + ")");
+            return fallback.call();
+        } catch (Exception e) {
+            System.err.println("Fallback execution failed: " + e.getMessage());
+            throw new FallbackFailedException("Both primary operation and fallback failed", e);
         }
     }
 
     public static class CircuitBreakerOpenException extends RuntimeException {
         public CircuitBreakerOpenException(String message) {
             super(message);
+        }
+    }
+
+    public static class FallbackFailedException extends RuntimeException {
+        public FallbackFailedException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -222,46 +261,72 @@ public class CircuitBreaker {
                 2
         );
 
-        System.out.println("=== Testing Circuit Breaker with Atomic Transitions ===\n");
+        System.out.println("=== Testing Circuit Breaker with Fallback Handling ===\n");
 
-        // Test with multiple threads to demonstrate atomic transitions
-        Runnable task = () -> {
-            for (int i = 0; i < 5; i++) {
-                try {
-                    String result = breaker.execute(() -> {
-                        // Simulate random fails
-                        if (Math.random() < 0.7) {
-                            throw new RuntimeException("Service failed");
-                        }
-                        return "Success";
-                    });
-                    System.out.println(Thread.currentThread().getName() + " - Call " + i + ": " + result +
-                            " (State: " + breaker.getState() + ", Probes: " + breaker.getCurrentProbeAttempts() + ")");
-                } catch (Exception e) {
-                    System.out.println(Thread.currentThread().getName() + " - Call " + i + ": " + e.getMessage() +
-                            " (State: " + breaker.getState() + ", Probes: " + breaker.getCurrentProbeAttempts() + ")");
-                }
-
-                try {
-                    Thread.sleep(500);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+        // Example 1: Simple fallback
+        System.out.println("--- Example 1: Without Fallback ---");
+        for (int i = 0; i < 5; i++) {
+            try {
+                String result = breaker.execute(() -> {
+                    if (Math.random() < 0.8) {
+                        throw new RuntimeException("Service failed");
+                    }
+                    return "Primary Service Success";
+                });
+                System.out.println("Call " + i + ": " + result);
+            } catch (Exception e) {
+                System.out.println("Call " + i + ": " + e.getMessage());
             }
-        };
+            Thread.sleep(500);
+        }
 
-        // Start multiple threads to test concurrent access
-        Thread thread1 = new Thread(task, "Thread-1");
-        Thread thread2 = new Thread(task, "Thread-2");
-        Thread thread3 = new Thread(task, "Thread-3");
+        System.out.println("\n--- Example 2: With Fallback ---");
+        // Reset for next example
+        Thread.sleep(3000);
 
-        thread1.start();
-        thread2.start();
-        thread3.start();
+        for (int i = 0; i < 5; i++) {
+            try {
+                String result = breaker.execute(
+                        // Primary operation
+                        () -> {
+                            if (Math.random() < 0.8) {
+                                throw new RuntimeException("Service failed");
+                            }
+                            return "Primary Service Success";
+                        },
+                        // Fallback operation
+                        () -> "Fallback Response: Using cached data"
+                );
+                System.out.println("Call " + i + ": " + result);
+            } catch (Exception e) {
+                System.out.println("Call " + i + ": " + e.getMessage());
+            }
+            Thread.sleep(500);
+        }
 
-        thread1.join();
-        thread2.join();
-        thread3.join();
+        System.out.println("\n--- Example 3: Fallback with Different Data Types ---");
+
+        // Create a fresh circuit breaker for this example
+        CircuitBreaker freshBreaker = new CircuitBreaker(
+                3,
+                2,
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(10),
+                2
+        );
+
+        // Example with Integer return type
+        try {
+            Integer result = freshBreaker.execute(
+                    () -> {
+                        throw new RuntimeException("Service failed");
+                    },
+                    () -> -1  // Fallback returns default value
+            );
+            System.out.println("API call result: " + result + (result == -1 ? " (fallback)" : ""));
+        } catch (Exception e) {
+            System.out.println("Error: " + e.getMessage());
+        }
 
         System.out.println("\n=== Final State: " + breaker.getState() + " ===");
     }
