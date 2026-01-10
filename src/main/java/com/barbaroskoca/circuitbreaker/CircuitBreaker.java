@@ -3,6 +3,7 @@ package com.barbaroskoca.circuitbreaker;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -19,16 +20,35 @@ public class CircuitBreaker {
     private final AtomicInteger successCount = new AtomicInteger(0);
     private volatile Instant lastFailureTime;
 
+    // Track sliding window of errors
+    private final ConcurrentLinkedDeque<CallRecord> slidingWindow = new ConcurrentLinkedDeque<>();
+
     // Configuration
     private final int failureThreshold;
     private final int successThreshold;
     private final Duration timeout; // The timeout for half open test
 
+    // Track sliding window of errors
+    private final Duration windowSize;
 
-    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout) {
+    // Track sliding window of errors
+    private static class CallRecord {
+        final Instant timestamp;
+        final boolean success;
+
+        CallRecord(Instant timestamp, boolean success) {
+            this.timestamp = timestamp;
+            this.success = success;
+        }
+    }
+
+
+
+    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize) {
         this.failureThreshold = failureThreshold;
         this.successThreshold = successThreshold;
         this.timeout = timeout;
+        this.windowSize = windowSize;
     }
 
     // Executor
@@ -68,7 +88,21 @@ public class CircuitBreaker {
         }
     }
 
+    private void cleanupOldRecords (Instant now) {
+        Instant cutoff = now.minus(windowSize);
+        while(!slidingWindow.isEmpty() && slidingWindow.peekFirst().timestamp.isBefore(cutoff)) {
+            slidingWindow.pollFirst();
+        }
+    }
+
+    private void recordCall(boolean success) {
+        Instant now = Instant.now();
+        slidingWindow.addLast(new CallRecord(now, success));
+        cleanupOldRecords(now);
+    }
+
     private void onSuccess() {
+        recordCall(true);
         State currentState = state.get();
         if(currentState == State.HALF_OPEN) {
             int successes = successCount.incrementAndGet();
@@ -84,6 +118,7 @@ public class CircuitBreaker {
     }
 
     private void onFailure() {
+        recordCall(false);
         lastFailureTime = Instant.now();
 
         State currentState = state.get();
@@ -99,8 +134,19 @@ public class CircuitBreaker {
                 setState(State.OPEN);
             }
         }
+    }
 
+    private void checkSlidingWindowThreshold() {
+        Instant now = Instant.now();
+        cleanupOldRecords(now);
 
+        long failures = slidingWindow.stream()
+                .filter(record -> !record.success)
+                .count();
+
+        if (failures >= failureThreshold) {
+            setState(State.OPEN);
+        }
     }
 
     private void setState(State state) {
@@ -112,17 +158,34 @@ public class CircuitBreaker {
     private void reset() {
         failureCount.set(0);
         successCount.set(0);
+        slidingWindow.clear();
     }
 
     public State getState() {
         return state.get();
     }
 
+    public int getFailureCountInWindow() {
+        Instant now = Instant.now();
+        cleanupOldRecords(now);
+        return (int) slidingWindow.stream()
+                .filter(record -> !record.success)
+                .count();
+    }
+
+    public int getTotalCallsOnWindow() {
+        Instant now = Instant.now();
+        cleanupOldRecords(now);
+
+        return slidingWindow.size();
+    }
+
     public static void main(String[] args) throws InterruptedException {
         CircuitBreaker breaker = new CircuitBreaker(
                 3,
                 2,
-                Duration.ofSeconds(2)
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(10)
         );
 
         for (int i = 0; i < 10; i++) {
