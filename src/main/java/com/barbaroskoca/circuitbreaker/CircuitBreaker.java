@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -37,6 +38,9 @@ public class CircuitBreaker {
     // Add probes in Half Open state
     private final int halfOpenProbeLimit;
 
+    // Retry configuration
+    private final RetryConfig retryConfig;
+
     // Track sliding window of errors
     private static class CallRecord {
         final Instant timestamp;
@@ -48,16 +52,51 @@ public class CircuitBreaker {
         }
     }
 
-    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize) {
-        this(failureThreshold, successThreshold, timeout, windowSize, 5);
+    /**
+     * Configuration for retry behavior with exponential backoff and jitter
+     */
+    public static class RetryConfig {
+        private final int maxRetries;
+        private final Duration initialDelay;
+        private final Duration maxDelay;
+        private final double jitterFactor; // 0.0 to 1.0
+        private final double backoffMultiplier;
+
+        public RetryConfig(int maxRetries, Duration initialDelay, Duration maxDelay,
+                           double jitterFactor, double backoffMultiplier) {
+            this.maxRetries = maxRetries;
+            this.initialDelay = initialDelay;
+            this.maxDelay = maxDelay;
+            this.jitterFactor = Math.min(1.0, Math.max(0.0, jitterFactor));
+            this.backoffMultiplier = backoffMultiplier;
+        }
+
+        public static RetryConfig defaultConfig() {
+            return new RetryConfig(3, Duration.ofMillis(100), Duration.ofSeconds(5), 0.5, 2.0);
+        }
+
+        public static RetryConfig noRetry() {
+            return new RetryConfig(0, Duration.ZERO, Duration.ZERO, 0.0, 1.0);
+        }
     }
 
-    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize, int halfOpenProbeLimit) {
+    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize) {
+        this(failureThreshold, successThreshold, timeout, windowSize, 5, RetryConfig.noRetry());
+    }
+
+    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout,
+                          Duration windowSize, int halfOpenProbeLimit) {
+        this(failureThreshold, successThreshold, timeout, windowSize, halfOpenProbeLimit, RetryConfig.noRetry());
+    }
+
+    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout,
+                          Duration windowSize, int halfOpenProbeLimit, RetryConfig retryConfig) {
         this.failureThreshold = failureThreshold;
         this.successThreshold = successThreshold;
         this.timeout = timeout;
         this.windowSize = windowSize;
         this.halfOpenProbeLimit = halfOpenProbeLimit;
+        this.retryConfig = retryConfig;
     }
 
     // Executor
@@ -106,18 +145,83 @@ public class CircuitBreaker {
             throw new CircuitBreakerOpenException("Circuit breaker is OPEN");
         }
 
-        try {
-            T result = operation.call();
-            onSuccess();
-            return result;
-        } catch (Exception e) {
-            onFailure();
-            // Use fallback if available
-            if (fallback != null) {
-                return executeFallback(fallback);
+        // Execute with retry logic
+        return executeWithRetry(operation, fallback);
+    }
+
+    /**
+     * Executes the operation with retry logic using exponential backoff and jitter
+     */
+    private <T> T executeWithRetry(Callable<T> operation, Callable<T> fallback) throws Exception {
+        Exception lastException = null;
+        int attempt = 0;
+
+        while (attempt <= retryConfig.maxRetries) {
+            try {
+                T result = operation.call();
+                onSuccess();
+
+                if (attempt > 0) {
+                    System.out.println("Operation succeeded on retry attempt " + attempt);
+                }
+
+                return result;
+            } catch (Exception e) {
+                lastException = e;
+                attempt++;
+
+                // Don't retry if we've exhausted attempts
+                if (attempt > retryConfig.maxRetries) {
+                    break;
+                }
+
+                // Calculate delay with exponential backoff and jitter
+                long delayMs = calculateRetryDelay(attempt);
+
+                System.out.println("Retry attempt " + attempt + "/" + retryConfig.maxRetries +
+                        " after " + delayMs + "ms (Thread: " + Thread.currentThread().getName() + ")");
+
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Retry interrupted", ie);
+                }
             }
-            throw e;
         }
+
+        // All retries exhausted
+        onFailure();
+
+        // Use fallback if available
+        if (fallback != null) {
+            return executeFallback(fallback);
+        }
+
+        throw lastException;
+    }
+
+    /**
+     * Calculates retry delay with exponential backoff and jitter
+     * Formula: min(maxDelay, initialDelay * (backoffMultiplier ^ (attempt - 1))) * (1 ± jitter)
+     */
+    private long calculateRetryDelay(int attempt) {
+        // Calculate base delay with exponential backoff
+        long baseDelayMs = retryConfig.initialDelay.toMillis();
+        double multiplier = Math.pow(retryConfig.backoffMultiplier, attempt - 1);
+        long delayMs = (long) (baseDelayMs * multiplier);
+
+        // Cap at max delay
+        delayMs = Math.min(delayMs, retryConfig.maxDelay.toMillis());
+
+        // Apply jitter: randomize between (1 - jitter) and (1 + jitter)
+        if (retryConfig.jitterFactor > 0) {
+            double jitterRange = retryConfig.jitterFactor;
+            double jitterMultiplier = 1.0 + (ThreadLocalRandom.current().nextDouble() * 2 - 1) * jitterRange;
+            delayMs = (long) (delayMs * jitterMultiplier);
+        }
+
+        return Math.max(0, delayMs);
     }
 
     /**
@@ -253,81 +357,95 @@ public class CircuitBreaker {
     }
 
     public static void main(String[] args) throws InterruptedException {
-        CircuitBreaker breaker = new CircuitBreaker(
+        System.out.println("=== Testing Circuit Breaker with Retry, Jitter and Fallback ===\n");
+
+        // Example 1: With retry and jitter
+        System.out.println("--- Example 1: With Retry Strategy (3 attempts, exponential backoff) ---");
+        CircuitBreaker retryBreaker = new CircuitBreaker(
                 3,
                 2,
-                Duration.ofSeconds(2),
+                Duration.ofSeconds(5),
                 Duration.ofSeconds(10),
-                2
-        );
-
-        System.out.println("=== Testing Circuit Breaker with Fallback Handling ===\n");
-
-        // Example 1: Simple fallback
-        System.out.println("--- Example 1: Without Fallback ---");
-        for (int i = 0; i < 5; i++) {
-            try {
-                String result = breaker.execute(() -> {
-                    if (Math.random() < 0.8) {
-                        throw new RuntimeException("Service failed");
-                    }
-                    return "Primary Service Success";
-                });
-                System.out.println("Call " + i + ": " + result);
-            } catch (Exception e) {
-                System.out.println("Call " + i + ": " + e.getMessage());
-            }
-            Thread.sleep(500);
-        }
-
-        System.out.println("\n--- Example 2: With Fallback ---");
-        // Reset for next example
-        Thread.sleep(3000);
-
-        for (int i = 0; i < 5; i++) {
-            try {
-                String result = breaker.execute(
-                        // Primary operation
-                        () -> {
-                            if (Math.random() < 0.8) {
-                                throw new RuntimeException("Service failed");
-                            }
-                            return "Primary Service Success";
-                        },
-                        // Fallback operation
-                        () -> "Fallback Response: Using cached data"
-                );
-                System.out.println("Call " + i + ": " + result);
-            } catch (Exception e) {
-                System.out.println("Call " + i + ": " + e.getMessage());
-            }
-            Thread.sleep(500);
-        }
-
-        System.out.println("\n--- Example 3: Fallback with Different Data Types ---");
-
-        // Create a fresh circuit breaker for this example
-        CircuitBreaker freshBreaker = new CircuitBreaker(
-                3,
                 2,
-                Duration.ofSeconds(2),
-                Duration.ofSeconds(10),
-                2
+                new RetryConfig(3, Duration.ofMillis(100), Duration.ofSeconds(2), 0.3, 2.0)
         );
 
-        // Example with Integer return type
+        AtomicInteger attemptCounter = new AtomicInteger(0);
         try {
-            Integer result = freshBreaker.execute(
-                    () -> {
-                        throw new RuntimeException("Service failed");
-                    },
-                    () -> -1  // Fallback returns default value
-            );
-            System.out.println("API call result: " + result + (result == -1 ? " (fallback)" : ""));
+            String result = retryBreaker.execute(() -> {
+                int attempt = attemptCounter.incrementAndGet();
+                System.out.println("  Primary operation attempt: " + attempt);
+                if (attempt < 3) {
+                    throw new RuntimeException("Temporary failure");
+                }
+                return "Success after retries!";
+            });
+            System.out.println("Result: " + result + "\n");
         } catch (Exception e) {
-            System.out.println("Error: " + e.getMessage());
+            System.out.println("Failed: " + e.getMessage() + "\n");
         }
 
-        System.out.println("\n=== Final State: " + breaker.getState() + " ===");
+        // Example 2: Retry with fallback
+        System.out.println("--- Example 2: Retry Exhausted, Using Fallback ---");
+        CircuitBreaker fallbackBreaker = new CircuitBreaker(
+                5,
+                2,
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(10),
+                2,
+                new RetryConfig(2, Duration.ofMillis(50), Duration.ofSeconds(1), 0.5, 2.0)
+        );
+
+        try {
+            String result = fallbackBreaker.execute(
+                    () -> {
+                        System.out.println("  Primary operation always fails");
+                        throw new RuntimeException("Service unavailable");
+                    },
+                    () -> "Fallback data from cache"
+            );
+            System.out.println("Result: " + result + "\n");
+        } catch (Exception e) {
+            System.out.println("Failed: " + e.getMessage() + "\n");
+        }
+
+        // Example 3: No retry configuration
+        System.out.println("--- Example 3: Without Retry (Immediate Failure) ---");
+        CircuitBreaker noRetryBreaker = new CircuitBreaker(
+                3,
+                2,
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(10),
+                2,
+                RetryConfig.noRetry()
+        );
+
+        try {
+            String result = noRetryBreaker.execute(() -> {
+                System.out.println("  Single attempt, no retry");
+                throw new RuntimeException("Immediate failure");
+            });
+            System.out.println("Result: " + result + "\n");
+        } catch (Exception e) {
+            System.out.println("Failed immediately: " + e.getMessage() + "\n");
+        }
+
+        // Example 4: Demonstrating jitter variance
+        System.out.println("--- Example 4: Demonstrating Jitter Variance ---");
+        RetryConfig jitterConfig = new RetryConfig(3, Duration.ofMillis(200), Duration.ofSeconds(3), 0.5, 2.0);
+        System.out.println("Simulating 5 retry sequences to show jitter variation:");
+
+        for (int i = 0; i < 5; i++) {
+            System.out.print("  Sequence " + (i + 1) + " delays: ");
+            CircuitBreaker jitterBreaker = new CircuitBreaker(10, 2, Duration.ofSeconds(5),
+                    Duration.ofSeconds(10), 2, jitterConfig);
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                long delay = jitterBreaker.calculateRetryDelay(attempt);
+                System.out.print(delay + "ms ");
+            }
+            System.out.println();
+        }
+
+        System.out.println("\n=== Tests Complete ===");
     }
 }
