@@ -131,11 +131,11 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Implement state machine: Closed → Open → Half-Open
-- [ ]  Track sliding window of errors
-- [ ]  Implement threshold logic
-- [ ]  Add probes in half-open state
-- [ ]  Add atomic transitions
+- [X]  Implement state machine: Closed → Open → Half-Open
+- [X]  Track sliding window of errors
+- [X]  Implement threshold logic
+- [X]  Add probes in half-open state
+- [X]  Add atomic transitions
 
 ---
 
@@ -143,10 +143,10 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Add fallback handling
-- [ ]  Implement retry strategy with jitter
-- [ ]  Add logs for state transitions
-- [ ]  Add metrics (open count, fail %, successes)
+- [X]  Add fallback handling
+- [X]  Implement retry strategy with jitter
+- [X]  Add logs for state transitions
+- [X]  Add metrics (open count, fail %, successes)
 - [ ]  Write unit tests for all transitions
 
 ---
