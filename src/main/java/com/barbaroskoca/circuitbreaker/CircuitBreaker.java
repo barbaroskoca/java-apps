@@ -113,6 +113,7 @@ public class CircuitBreaker {
             boolean shouldAttemptReset = lastFailureTime != null &&
                     Instant.now().isAfter(lastFailureTime.plus(timeout));
             if (shouldAttemptReset) {
+                logEvent("ATTEMPTING_HALF_OPEN", "Timeout elapsed, attempting to test service recovery");
                 // Atomic transition: only one thread will successfully transition from OPEN to HALF_OPEN
                 if (transitionState(State.OPEN, State.HALF_OPEN)) {
                     currentState = State.HALF_OPEN;
@@ -128,17 +129,20 @@ public class CircuitBreaker {
             // Only allow a limited number of calls (probes)
             if (halfOpenCallCount.get() >= halfOpenProbeLimit) {
                 // Reject if the probe limit is reached - use fallback if available
+                logEvent("PROBE_LIMIT_REACHED", "Probe limit exceeded: " + halfOpenCallCount.get() + "/" + halfOpenProbeLimit);
                 if (fallback != null) {
                     return executeFallback(fallback);
                 }
                 throw new CircuitBreakerOpenException("Circuit breaker is HALF_OPEN - probe limit reached");
             }
             // Increment the count for the allowed probe
-            halfOpenCallCount.incrementAndGet();
+            int probeCount = halfOpenCallCount.incrementAndGet();
+            logEvent("PROBE_ATTEMPT", "Allowing probe " + probeCount + "/" + halfOpenProbeLimit);
         }
 
         // reject requests if the state is open - use fallback if available
         if (currentState == State.OPEN) {
+            logEvent("REQUEST_REJECTED", "Circuit is OPEN, rejecting request");
             if (fallback != null) {
                 return executeFallback(fallback);
             }
@@ -162,7 +166,7 @@ public class CircuitBreaker {
                 onSuccess();
 
                 if (attempt > 0) {
-                    System.out.println("Operation succeeded on retry attempt " + attempt);
+                    logEvent("RETRY_SUCCESS", "Operation succeeded on retry attempt " + attempt);
                 }
 
                 return result;
@@ -178,8 +182,8 @@ public class CircuitBreaker {
                 // Calculate delay with exponential backoff and jitter
                 long delayMs = calculateRetryDelay(attempt);
 
-                System.out.println("Retry attempt " + attempt + "/" + retryConfig.maxRetries +
-                        " after " + delayMs + "ms (Thread: " + Thread.currentThread().getName() + ")");
+                logEvent("RETRY_SCHEDULED", "Retry " + attempt + "/" + retryConfig.maxRetries +
+                        " scheduled after " + delayMs + "ms");
 
                 try {
                     Thread.sleep(delayMs);
@@ -192,6 +196,7 @@ public class CircuitBreaker {
 
         // All retries exhausted
         onFailure();
+        logEvent("RETRIES_EXHAUSTED", "All " + retryConfig.maxRetries + " retry attempts failed");
 
         // Use fallback if available
         if (fallback != null) {
@@ -234,10 +239,12 @@ public class CircuitBreaker {
      */
     private <T> T executeFallback(Callable<T> fallback) throws Exception {
         try {
-            System.out.println("Executing fallback (Thread: " + Thread.currentThread().getName() + ")");
-            return fallback.call();
+            logEvent("FALLBACK_EXECUTING", "Executing fallback operation");
+            T result = fallback.call();
+            logEvent("FALLBACK_SUCCESS", "Fallback executed successfully");
+            return result;
         } catch (Exception e) {
-            System.err.println("Fallback execution failed: " + e.getMessage());
+            logEvent("FALLBACK_FAILED", "Fallback execution failed: " + e.getMessage());
             throw new FallbackFailedException("Both primary operation and fallback failed", e);
         }
     }
@@ -272,15 +279,18 @@ public class CircuitBreaker {
         State currentState = state.get();
         if(currentState == State.HALF_OPEN) {
             int successes = successCount.incrementAndGet();
+            logEvent("SUCCESS_IN_HALF_OPEN", "Success count: " + successes + "/" + successThreshold);
 
             if (successes >= successThreshold) {
                 if (transitionState(State.HALF_OPEN, State.CLOSED)) {
                     reset();
+                    logEvent("CIRCUIT_RECOVERED", "Circuit breaker recovered and reset");
                 }
             }
         } else if (currentState == State.CLOSED) {
             // Reset the failure count
             failureCount.set(0);
+            logEvent("SUCCESS_IN_CLOSED", "Failure count reset");
         }
     }
 
@@ -292,26 +302,63 @@ public class CircuitBreaker {
 
         if (currentState == State.HALF_OPEN) {
             // Any failure in HALF_OPEN state will OPEN the cb
+            logEvent("FAILURE_IN_HALF_OPEN", "Probe failed, reopening circuit");
             if (transitionState(State.HALF_OPEN, State.OPEN)) {
                 reset();
             }
         } else if (currentState == State.CLOSED) {
             int failures = failureCount.incrementAndGet();
+            logEvent("FAILURE_IN_CLOSED", "Failure count: " + failures + "/" + failureThreshold);
 
             if (failures >= failureThreshold) {
+                logEvent("THRESHOLD_EXCEEDED", "Failure threshold reached, opening circuit");
                 transitionState(State.CLOSED, State.OPEN);
             }
         }
     }
 
-    // Atomic state transation
+    // Atomic state transition with comprehensive logging
     private boolean transitionState(State expectedState, State newState) {
         boolean success = state.compareAndSet(expectedState, newState);
         if (success) {
-            System.out.println("Circuit breaker state changed: " + expectedState + " -> " + newState +
-                    " (Thread: " + Thread.currentThread().getName() + ")");
+            logStateTransition(expectedState, newState, true);
+        } else {
+            logStateTransition(expectedState, newState, false);
         }
         return success;
+    }
+
+    /**
+     * Logs state transitions with detailed context
+     */
+    private void logStateTransition(State from, State to, boolean successful) {
+        String timestamp = Instant.now().toString();
+        String threadName = Thread.currentThread().getName();
+
+        if (successful) {
+            System.out.println(String.format(
+                    "[%s][STATE_TRANSITION][%s] %s -> %s | Failures: %d, Successes: %d, Window Size: %d, Probes: %d",
+                    timestamp, threadName, from, to,
+                    getFailureCountInWindow(), successCount.get(), getTotalCallsOnWindow(), halfOpenCallCount.get()
+            ));
+        } else {
+            System.out.println(String.format(
+                    "[%s][STATE_TRANSITION_FAILED][%s] Attempted %s -> %s (another thread changed state)",
+                    timestamp, threadName, from, to
+            ));
+        }
+    }
+
+    /**
+     * Logs general circuit breaker events
+     */
+    private void logEvent(String eventType, String details) {
+        String timestamp = Instant.now().toString();
+        String threadName = Thread.currentThread().getName();
+        System.out.println(String.format(
+                "[%s][%s][%s] %s | State: %s",
+                timestamp, eventType, threadName, details, state.get()
+        ));
     }
 
     private void checkSlidingWindowThreshold() {
@@ -332,6 +379,7 @@ public class CircuitBreaker {
         successCount.set(0);
         slidingWindow.clear();
         halfOpenCallCount.set(0);
+        logEvent("CIRCUIT_RESET", "All counters and windows cleared");
     }
 
     public State getState() {
