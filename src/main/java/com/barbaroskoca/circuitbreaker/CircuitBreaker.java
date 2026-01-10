@@ -24,6 +24,9 @@ public class CircuitBreaker {
     // Add probes in Half Open state
     AtomicInteger halfOpenCallCount = new AtomicInteger(0);
 
+    // Metrics tracking
+    private final CircuitBreakerMetrics metrics = new CircuitBreakerMetrics();
+
     // Track sliding window of errors
     private final ConcurrentLinkedDeque<CallRecord> slidingWindow = new ConcurrentLinkedDeque<>();
 
@@ -49,6 +52,121 @@ public class CircuitBreaker {
         CallRecord(Instant timestamp, boolean success) {
             this.timestamp = timestamp;
             this.success = success;
+        }
+    }
+
+    /**
+     * Metrics for monitoring circuit breaker performance
+     */
+    public static class CircuitBreakerMetrics {
+        private final AtomicInteger totalSuccesses = new AtomicInteger(0);
+        private final AtomicInteger totalFailures = new AtomicInteger(0);
+        private final AtomicInteger totalRequests = new AtomicInteger(0);
+        private final AtomicInteger openCount = new AtomicInteger(0);
+        private final AtomicInteger halfOpenCount = new AtomicInteger(0);
+        private final AtomicInteger rejectedRequests = new AtomicInteger(0);
+        private final AtomicInteger fallbackExecutions = new AtomicInteger(0);
+        private final AtomicInteger successfulRetries = new AtomicInteger(0);
+        private volatile Instant lastOpenTime;
+        private volatile Instant lastClosedTime;
+
+        public int getTotalSuccesses() {
+            return totalSuccesses.get();
+        }
+
+        public int getTotalFailures() {
+            return totalFailures.get();
+        }
+
+        public int getTotalRequests() {
+            return totalRequests.get();
+        }
+
+        public int getOpenCount() {
+            return openCount.get();
+        }
+
+        public int getHalfOpenCount() {
+            return halfOpenCount.get();
+        }
+
+        public int getRejectedRequests() {
+            return rejectedRequests.get();
+        }
+
+        public int getFallbackExecutions() {
+            return fallbackExecutions.get();
+        }
+
+        public int getSuccessfulRetries() {
+            return successfulRetries.get();
+        }
+
+        public double getFailurePercentage() {
+            int total = totalRequests.get();
+            if (total == 0) return 0.0;
+            return (totalFailures.get() * 100.0) / total;
+        }
+
+        public double getSuccessPercentage() {
+            int total = totalRequests.get();
+            if (total == 0) return 0.0;
+            return (totalSuccesses.get() * 100.0) / total;
+        }
+
+        public Instant getLastOpenTime() {
+            return lastOpenTime;
+        }
+
+        public Instant getLastClosedTime() {
+            return lastClosedTime;
+        }
+
+        void recordSuccess() {
+            totalSuccesses.incrementAndGet();
+            totalRequests.incrementAndGet();
+        }
+
+        void recordFailure() {
+            totalFailures.incrementAndGet();
+            totalRequests.incrementAndGet();
+        }
+
+        void recordOpen(Instant timestamp) {
+            openCount.incrementAndGet();
+            lastOpenTime = timestamp;
+        }
+
+        void recordHalfOpen() {
+            halfOpenCount.incrementAndGet();
+        }
+
+        void recordClosed(Instant timestamp) {
+            lastClosedTime = timestamp;
+        }
+
+        void recordRejection() {
+            rejectedRequests.incrementAndGet();
+        }
+
+        void recordFallback() {
+            fallbackExecutions.incrementAndGet();
+        }
+
+        void recordSuccessfulRetry() {
+            successfulRetries.incrementAndGet();
+        }
+
+        public String getFormattedMetrics() {
+            return String.format(
+                    "Total Requests: %d | Successes: %d (%.2f%%) | Failures: %d (%.2f%%) | " +
+                            "Circuit Opened: %d times | Half-Open: %d times | Rejected: %d | " +
+                            "Fallbacks: %d | Successful Retries: %d",
+                    getTotalRequests(), getTotalSuccesses(), getSuccessPercentage(),
+                    getTotalFailures(), getFailurePercentage(), getOpenCount(),
+                    getHalfOpenCount(), getRejectedRequests(), getFallbackExecutions(),
+                    getSuccessfulRetries()
+            );
         }
     }
 
@@ -130,6 +248,7 @@ public class CircuitBreaker {
             if (halfOpenCallCount.get() >= halfOpenProbeLimit) {
                 // Reject if the probe limit is reached - use fallback if available
                 logEvent("PROBE_LIMIT_REACHED", "Probe limit exceeded: " + halfOpenCallCount.get() + "/" + halfOpenProbeLimit);
+                metrics.recordRejection();
                 if (fallback != null) {
                     return executeFallback(fallback);
                 }
@@ -143,6 +262,7 @@ public class CircuitBreaker {
         // reject requests if the state is open - use fallback if available
         if (currentState == State.OPEN) {
             logEvent("REQUEST_REJECTED", "Circuit is OPEN, rejecting request");
+            metrics.recordRejection();
             if (fallback != null) {
                 return executeFallback(fallback);
             }
@@ -167,6 +287,7 @@ public class CircuitBreaker {
 
                 if (attempt > 0) {
                     logEvent("RETRY_SUCCESS", "Operation succeeded on retry attempt " + attempt);
+                    metrics.recordSuccessfulRetry();
                 }
 
                 return result;
@@ -240,6 +361,7 @@ public class CircuitBreaker {
     private <T> T executeFallback(Callable<T> fallback) throws Exception {
         try {
             logEvent("FALLBACK_EXECUTING", "Executing fallback operation");
+            metrics.recordFallback();
             T result = fallback.call();
             logEvent("FALLBACK_SUCCESS", "Fallback executed successfully");
             return result;
@@ -276,6 +398,7 @@ public class CircuitBreaker {
 
     private void onSuccess() {
         recordCall(true);
+        metrics.recordSuccess();
         State currentState = state.get();
         if(currentState == State.HALF_OPEN) {
             int successes = successCount.incrementAndGet();
@@ -296,6 +419,7 @@ public class CircuitBreaker {
 
     private void onFailure() {
         recordCall(false);
+        metrics.recordFailure();
         lastFailureTime = Instant.now();
 
         State currentState = state.get();
@@ -336,6 +460,15 @@ public class CircuitBreaker {
         String threadName = Thread.currentThread().getName();
 
         if (successful) {
+            // Record metrics for state transitions
+            if (to == State.OPEN) {
+                metrics.recordOpen(Instant.now());
+            } else if (to == State.HALF_OPEN) {
+                metrics.recordHalfOpen();
+            } else if (to == State.CLOSED) {
+                metrics.recordClosed(Instant.now());
+            }
+
             System.out.println(String.format(
                     "[%s][STATE_TRANSITION][%s] %s -> %s | Failures: %d, Successes: %d, Window Size: %d, Probes: %d",
                     timestamp, threadName, from, to,
@@ -402,6 +535,30 @@ public class CircuitBreaker {
 
     public int getCurrentProbeAttempts() {
         return halfOpenCallCount.get();
+    }
+
+    /**
+     * Get the current metrics for this circuit breaker
+     */
+    public CircuitBreakerMetrics getMetrics() {
+        return metrics;
+    }
+
+    /**
+     * Print a formatted summary of circuit breaker metrics
+     */
+    public void printMetrics() {
+        System.out.println("\n=== Circuit Breaker Metrics ===");
+        System.out.println(metrics.getFormattedMetrics());
+        System.out.println("Current State: " + getState());
+        System.out.println("Failures in Window: " + getFailureCountInWindow() + "/" + getTotalCallsOnWindow());
+        if (metrics.getLastOpenTime() != null) {
+            System.out.println("Last Opened: " + metrics.getLastOpenTime());
+        }
+        if (metrics.getLastClosedTime() != null) {
+            System.out.println("Last Closed: " + metrics.getLastClosedTime());
+        }
+        System.out.println("================================\n");
     }
 
     public static void main(String[] args) throws InterruptedException {
@@ -495,5 +652,16 @@ public class CircuitBreaker {
         }
 
         System.out.println("\n=== Tests Complete ===");
+
+        // Print metrics for all examples
+        System.out.println("\n--- Metrics Summary ---");
+        System.out.println("\nRetry Breaker Metrics:");
+        retryBreaker.printMetrics();
+
+        System.out.println("Fallback Breaker Metrics:");
+        fallbackBreaker.printMetrics();
+
+        System.out.println("No Retry Breaker Metrics:");
+        noRetryBreaker.printMetrics();
     }
 }
