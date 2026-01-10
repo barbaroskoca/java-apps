@@ -49,9 +49,8 @@ public class CircuitBreaker {
     }
 
     public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize) {
-        this(failureThreshold, successThreshold, timeout, windowSize,5 );
+        this(failureThreshold, successThreshold, timeout, windowSize, 5);
     }
-
 
     public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize, int halfOpenProbeLimit) {
         this.failureThreshold = failureThreshold;
@@ -62,17 +61,20 @@ public class CircuitBreaker {
     }
 
     // Executor
-
     public <T> T execute(Callable<T> operation) throws Exception {
         State currentState = state.get();
 
-        // Check if half open state can be tested
-        if(currentState == State.OPEN) {
+        // Check if half open state can be tested - use atomic transition
+        if (currentState == State.OPEN) {
             boolean shouldAttemptReset = lastFailureTime != null &&
                     Instant.now().isAfter(lastFailureTime.plus(timeout));
-            if(shouldAttemptReset) {
-                setState(State.HALF_OPEN);
-                currentState = State.HALF_OPEN;
+            if (shouldAttemptReset) {
+                if (transitionState(State.OPEN, State.HALF_OPEN)) {
+                    currentState = State.HALF_OPEN;
+                } else {
+                    // Another thread already transitioned, get the current state
+                    currentState = state.get();
+                }
             }
         }
 
@@ -129,8 +131,9 @@ public class CircuitBreaker {
             int successes = successCount.incrementAndGet();
 
             if (successes >= successThreshold) {
-                setState(State.CLOSED);
-                reset();
+                if (transitionState(State.HALF_OPEN, State.CLOSED)) {
+                    reset();
+                }
             }
         } else if (currentState == State.CLOSED) {
             // Reset the failure count
@@ -146,15 +149,26 @@ public class CircuitBreaker {
 
         if (currentState == State.HALF_OPEN) {
             // Any failure in HALF_OPEN state will OPEN the cb
-            setState(State.OPEN);
-            reset();
+            if (transitionState(State.HALF_OPEN, State.OPEN)) {
+                reset();
+            }
         } else if (currentState == State.CLOSED) {
             int failures = failureCount.incrementAndGet();
 
-            if(failures >= failureThreshold) {
-                setState(State.OPEN);
+            if (failures >= failureThreshold) {
+                transitionState(State.CLOSED, State.OPEN);
             }
         }
+    }
+
+    // Atomic state transation
+    private boolean transitionState(State expectedState, State newState) {
+        boolean success = state.compareAndSet(expectedState, newState);
+        if (success) {
+            System.out.println("Circuit breaker state changed: " + expectedState + " -> " + newState +
+                    " (Thread: " + Thread.currentThread().getName() + ")");
+        }
+        return success;
     }
 
     private void checkSlidingWindowThreshold() {
@@ -166,21 +180,14 @@ public class CircuitBreaker {
                 .count();
 
         if (failures >= failureThreshold) {
-            setState(State.OPEN);
+            transitionState(State.CLOSED, State.OPEN);
         }
-    }
-
-    private void setState(State state) {
-        State oldState = this.state.getAndSet(state);
-
-        System.out.println("Circuit breaker state changed: " + oldState + " to " + state);
     }
 
     private void reset() {
         failureCount.set(0);
         successCount.set(0);
         slidingWindow.clear();
-
         halfOpenCallCount.set(0);
     }
 
@@ -199,7 +206,6 @@ public class CircuitBreaker {
     public int getTotalCallsOnWindow() {
         Instant now = Instant.now();
         cleanupOldRecords(now);
-
         return slidingWindow.size();
     }
 
@@ -216,22 +222,47 @@ public class CircuitBreaker {
                 2
         );
 
-        for (int i = 0; i < 10; i++) {
-            try {
-                String result = breaker.execute(() -> {
-                    // Simulate random fails
-                    if (Math.random() < 0.7) {
-                        throw new RuntimeException("Service failed");
-                    }
-                    return "Success";
-                });
-                System.out.println("Call " + i + ":" + result + "(Breaker State: " + breaker.getState() + "), Probes: " + breaker.getCurrentProbeAttempts());
-            } catch (Exception e) {
-                System.out.println("Call " + i + ":" + e.getMessage() + "(Breaker State: " + breaker.getState() + "), Probes: " + breaker.getCurrentProbeAttempts());
+        System.out.println("=== Testing Circuit Breaker with Atomic Transitions ===\n");
+
+        // Test with multiple threads to demonstrate atomic transitions
+        Runnable task = () -> {
+            for (int i = 0; i < 5; i++) {
+                try {
+                    String result = breaker.execute(() -> {
+                        // Simulate random fails
+                        if (Math.random() < 0.7) {
+                            throw new RuntimeException("Service failed");
+                        }
+                        return "Success";
+                    });
+                    System.out.println(Thread.currentThread().getName() + " - Call " + i + ": " + result +
+                            " (State: " + breaker.getState() + ", Probes: " + breaker.getCurrentProbeAttempts() + ")");
+                } catch (Exception e) {
+                    System.out.println(Thread.currentThread().getName() + " - Call " + i + ": " + e.getMessage() +
+                            " (State: " + breaker.getState() + ", Probes: " + breaker.getCurrentProbeAttempts() + ")");
+                }
+
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
             }
+        };
 
-            Thread.sleep(1000);
-        }
+        // Start multiple threads to test concurrent access
+        Thread thread1 = new Thread(task, "Thread-1");
+        Thread thread2 = new Thread(task, "Thread-2");
+        Thread thread3 = new Thread(task, "Thread-3");
+
+        thread1.start();
+        thread2.start();
+        thread3.start();
+
+        thread1.join();
+        thread2.join();
+        thread3.join();
+
+        System.out.println("\n=== Final State: " + breaker.getState() + " ===");
     }
-
 }
