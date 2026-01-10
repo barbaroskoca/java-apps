@@ -135,7 +135,7 @@ Filtering, sorting, pagination.
 - [X]  Track sliding window of errors
 - [X]  Implement threshold logic
 - [X]  Add probes in half-open state
-- [ ]  Add atomic transitions
+- [X]  Add atomic transitions
 
 ---
 
