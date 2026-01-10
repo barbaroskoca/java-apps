@@ -146,7 +146,7 @@ Filtering, sorting, pagination.
 - [X]  Add fallback handling
 - [X]  Implement retry strategy with jitter
 - [X]  Add logs for state transitions
-- [ ]  Add metrics (open count, fail %, successes)
+- [X]  Add metrics (open count, fail %, successes)
 - [ ]  Write unit tests for all transitions
 
 ---
