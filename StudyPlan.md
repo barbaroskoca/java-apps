@@ -132,9 +132,9 @@ Filtering, sorting, pagination.
 ### Checklist
 
 - [X]  Implement state machine: Closed → Open → Half-Open
-- [ ]  Track sliding window of errors
-- [ ]  Implement threshold logic
-- [ ]  Add probes in half-open state
+- [X]  Track sliding window of errors
+- [X]  Implement threshold logic
+- [X]  Add probes in half-open state
 - [ ]  Add atomic transitions
 
 ---

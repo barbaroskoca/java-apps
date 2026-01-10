@@ -20,6 +20,9 @@ public class CircuitBreaker {
     private final AtomicInteger successCount = new AtomicInteger(0);
     private volatile Instant lastFailureTime;
 
+    // Add probes in Half Open state
+    AtomicInteger halfOpenCallCount = new AtomicInteger(0);
+
     // Track sliding window of errors
     private final ConcurrentLinkedDeque<CallRecord> slidingWindow = new ConcurrentLinkedDeque<>();
 
@@ -30,6 +33,9 @@ public class CircuitBreaker {
 
     // Track sliding window of errors
     private final Duration windowSize;
+
+    // Add probes in Half Open state
+    private final int halfOpenProbeLimit;
 
     // Track sliding window of errors
     private static class CallRecord {
@@ -42,13 +48,17 @@ public class CircuitBreaker {
         }
     }
 
-
-
     public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize) {
+        this(failureThreshold, successThreshold, timeout, windowSize,5 );
+    }
+
+
+    public CircuitBreaker(int failureThreshold, int successThreshold, Duration timeout, Duration windowSize, int halfOpenProbeLimit) {
         this.failureThreshold = failureThreshold;
         this.successThreshold = successThreshold;
         this.timeout = timeout;
         this.windowSize = windowSize;
+        this.halfOpenProbeLimit = halfOpenProbeLimit;
     }
 
     // Executor
@@ -64,6 +74,17 @@ public class CircuitBreaker {
                 setState(State.HALF_OPEN);
                 currentState = State.HALF_OPEN;
             }
+        }
+
+        // HALF_OPEN state logic: Allow a limited number of probes
+        if(currentState == State.HALF_OPEN) {
+            // Only allow a limited number of calls (probes)
+            if (halfOpenCallCount.get() >= halfOpenProbeLimit) {
+                // Reject if the probe limit is reached
+                throw new CircuitBreakerOpenException("Circuit breaker is HALF_OPEN - probe limit reached");
+            }
+            // Increment the count for the allowed probe
+            halfOpenCallCount.incrementAndGet();
         }
 
         // reject requests if the state is open
@@ -159,6 +180,8 @@ public class CircuitBreaker {
         failureCount.set(0);
         successCount.set(0);
         slidingWindow.clear();
+
+        halfOpenCallCount.set(0);
     }
 
     public State getState() {
@@ -180,12 +203,17 @@ public class CircuitBreaker {
         return slidingWindow.size();
     }
 
+    public int getCurrentProbeAttempts() {
+        return halfOpenCallCount.get();
+    }
+
     public static void main(String[] args) throws InterruptedException {
         CircuitBreaker breaker = new CircuitBreaker(
                 3,
                 2,
                 Duration.ofSeconds(2),
-                Duration.ofSeconds(10)
+                Duration.ofSeconds(10),
+                2
         );
 
         for (int i = 0; i < 10; i++) {
@@ -197,9 +225,9 @@ public class CircuitBreaker {
                     }
                     return "Success";
                 });
-                System.out.println("Call " + i + ":" + result + "(Breaker State: " + breaker.getState() + ")");
+                System.out.println("Call " + i + ":" + result + "(Breaker State: " + breaker.getState() + "), Probes: " + breaker.getCurrentProbeAttempts());
             } catch (Exception e) {
-                System.out.println("Call " + i + ":" + e.getMessage() + "(Breaker State: " + breaker.getState() + ")");
+                System.out.println("Call " + i + ":" + e.getMessage() + "(Breaker State: " + breaker.getState() + "), Probes: " + breaker.getCurrentProbeAttempts());
             }
 
             Thread.sleep(1000);
