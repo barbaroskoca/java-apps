@@ -11,7 +11,6 @@ public class FeatureFlagTest {
         FeatureFlag feature = new FeatureFlag(
                 "UUID-1",
                 "Fall Detection",
-                "Manage Fall Detection feature state",
                 false
         );
 
