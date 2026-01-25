@@ -5,14 +5,12 @@ import java.time.LocalDateTime;
 public class FeatureFlag {
     private String key;
     private String name;
-    private String description;
     private boolean enabled;
     private LocalDateTime updatedAt;
 
-    public FeatureFlag(String key, String name, String description, boolean enabled) {
+    public FeatureFlag(String key, String name, boolean enabled) {
         this.key = key;
         this.name = name;
-        this.description = description;
         this.enabled = enabled;
         this.updatedAt = LocalDateTime.now();
     }

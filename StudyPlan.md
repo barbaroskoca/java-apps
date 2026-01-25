@@ -157,8 +157,8 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Implement flag model
-- [ ]  Attribute-based targeting rules
+- [X]  Implement flag model
+- [X]  Attribute-based targeting rules
 - [ ]  Percentage rollout (0–100%)
 - [ ]  Integrate your TTL cache from Weekend 1
 - [ ]  Pull updates periodically (polling model)
