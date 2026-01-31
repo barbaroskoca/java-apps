@@ -1,17 +1,16 @@
 package com.barbaroskoca.featureflagstrategy;
 
-import java.util.HashMap;
-import java.util.Map;
+import com.barbaroskoca.inmemorycache.core.InMemoryCache;
 
 public class FeatureFlagService {
-    private final Map<String, FeatureFlag> flags = new HashMap<>();
+    private final InMemoryCache<String, FeatureFlag> cache = new InMemoryCache<>();
 
     public void createFlag(FeatureFlag flag) {
-        flags.put(flag.getKey(), flag);
+        cache.put(flag.getKey(), flag);
     }
 
     public boolean isOn(String flagKey, FeatureContext context) {
-        FeatureFlag flag = flags.get(flagKey);
+        FeatureFlag flag = cache.get(flagKey);
 
         if (flag == null) {
             return false;

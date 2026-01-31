@@ -160,8 +160,8 @@ Filtering, sorting, pagination.
 - [X]  Implement flag model
 - [X]  Attribute-based targeting rules
 - [X]  Percentage rollout (0–100%)
-- [ ]  Integrate your TTL cache from Weekend 1
-- [ ]  Pull updates periodically (polling model)
+- [X]  Integrate your TTL cache from Weekend 1
+- [X]  Pull updates periodically (polling model)
 
 ---
 

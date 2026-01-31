@@ -30,15 +30,14 @@ public class FeatureFlagTest {
         assertFalse(flag.isEnabled(userB) , "Should be disabled for GB users");
     }
 
+    @Test
     void testPercentageRolloutRule() {
         TargetingRule allInRule = new PercentageRolloutRule(100);
         FeatureContext userA = new FeatureContext("userA");
         assertTrue(allInRule.isMatch(userA), "100% rollout should include everyone");
 
-
         TargetingRule noInRule = new PercentageRolloutRule(0);
         assertFalse(noInRule.isMatch(userA), "0% rollout should exclude everyone");
-
 
         TargetingRule normalRule = new PercentageRolloutRule(50);
         FeatureContext nullIdUser = new FeatureContext(null);
