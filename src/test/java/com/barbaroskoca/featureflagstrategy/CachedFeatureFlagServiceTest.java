@@ -27,7 +27,7 @@ class CachedFeatureFlagServiceTest {
         repo.setFlags(Collections.singletonList(new FeatureFlag("fast_load", true)));
 
         // Action: Start service
-        service = new CachedFeatureFlagService(repo, 0, 0); // 10 seconds (irrelevant for this test)
+        service = new CachedFeatureFlagService(repo, Environment.DEV, 0, 0); // 10 seconds (irrelevant for this test)
 
         // Assert: Data should be available immediately (constructor blocks until load)
         assertTrue(service.isOn("fast_load", new FeatureContext("u1")),
@@ -42,7 +42,7 @@ class CachedFeatureFlagServiceTest {
         repo.setFlags(Collections.singletonList(new FeatureFlag("dynamic_flag", false)));
 
         // Action: Start service with very fast poll (100ms)
-        service = new CachedFeatureFlagService(repo, 1, 10); // 1 second? Too slow for test.
+        service = new CachedFeatureFlagService(repo, Environment.DEV, 1, 10); // 1 second? Too slow for test.
         // NOTE: In a real interview, refactor the service to accept TimeUnit.MILLISECONDS
         // or just accept that this test will take 1 second.
         // Let's assume we modify the Service constructor to take 'long period, TimeUnit unit'
@@ -59,7 +59,7 @@ class CachedFeatureFlagServiceTest {
         repo.setFlags(Collections.singletonList(new FeatureFlag("promo_banner", false)));
 
         // 2. Start Service with 1-second polling
-        service = new CachedFeatureFlagService(repo, 1, 10);
+        service = new CachedFeatureFlagService(repo, Environment.DEV, 1, 10);
         FeatureContext user = new FeatureContext("u1");
 
         // Verify Initial State
@@ -82,7 +82,7 @@ class CachedFeatureFlagServiceTest {
         repo = new TestableRepository();
         repo.setFlags(Collections.singletonList(new FeatureFlag("resilient_flag", true)));
 
-        service = new CachedFeatureFlagService(repo, 1, 0);
+        service = new CachedFeatureFlagService(repo, Environment.DEV, 1, 0);
         FeatureContext user = new FeatureContext("u1");
 
         // Verify it works
@@ -113,11 +113,21 @@ class CachedFeatureFlagServiceTest {
         }
 
         @Override
-        public List<FeatureFlag> fetchAllFlags() {
+        public List<FeatureFlag> fetchAllFlags(Environment env) {
             if (shouldThrowError) {
                 throw new RuntimeException("Database Connection Failed");
             }
             return new ArrayList<>(flags);
+        }
+
+        @Override
+        public FlagConfig fetchConfig(Environment env, String currentVersion) {
+            FlagConfig serverConfig = new FlagConfig("v1", flags);
+
+            if (serverConfig.getVersion().equals(currentVersion)) {
+                return null;
+            }
+            return serverConfig;
         }
     }
 }

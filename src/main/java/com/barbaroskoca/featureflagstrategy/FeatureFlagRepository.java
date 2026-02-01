@@ -4,5 +4,6 @@ import java.util.List;
 
 // DB interface
 public interface FeatureFlagRepository {
-    List<FeatureFlag> fetchAllFlags();
+    List<FeatureFlag> fetchAllFlags(Environment env);
+    FlagConfig fetchConfig(Environment env, String currentVersion);
 }
