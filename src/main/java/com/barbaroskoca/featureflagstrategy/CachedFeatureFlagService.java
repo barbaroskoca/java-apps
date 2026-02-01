@@ -11,8 +11,11 @@ public class CachedFeatureFlagService {
     private final FeatureFlagRepository repository;
     private final JobSchedulerAdvance scheduler = new JobSchedulerAdvance();
 
-    public CachedFeatureFlagService(FeatureFlagRepository repository, long period, long initialDelay) {
+    private final Environment environment;
+
+    public CachedFeatureFlagService(FeatureFlagRepository repository, Environment environment, long period, long initialDelay) {
         this.repository = repository;
+        this.environment = environment;
         refreshCache();
         scheduler.scheduleAtFixedRate(this::refreshCache, period, initialDelay);
     }
@@ -21,7 +24,7 @@ public class CachedFeatureFlagService {
         try {
             System.out.println("Polling for updates.. " + System.currentTimeMillis());
 
-            List<FeatureFlag> newFlags = repository.fetchAllFlags();
+            List<FeatureFlag> newFlags = repository.fetchAllFlags(environment);
 
             for (FeatureFlag flag : newFlags) {
                  cache.put(flag.getKey(), flag);

@@ -169,11 +169,11 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Add multi-env support (dev/staging/prod)
-- [ ]  Add push-based update model
-- [ ]  Add version history
-- [ ]  Add audit logs
-- [ ]  Add fallback / default flag behavior
+- [X]  Add multi-env support (dev/staging/prod)
+- [X]  Add push-based update model
+- [X]  Add version history
+- [X]  Add audit logs
+- [X]  Add fallback / default flag behavior
 
 ---
 
