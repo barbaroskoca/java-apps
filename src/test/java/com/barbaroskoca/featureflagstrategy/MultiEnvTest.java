@@ -109,6 +109,47 @@ class MultiEnvTest {
         assertEquals("[PROD] ROLLBACK: v2 -> v1", logger.logs.get(2));
     }
 
+    @Test
+    void testFallbackBehavior() {
+        // --- SETUP ---
+        // Repo is empty (No flags defined)
+        MockEnvRepository repo = new MockEnvRepository();
+        repo.setMockData(Environment.PROD, new FlagConfig("v1", Collections.emptyList()));
+
+        // No AuditLogger needed for this specific test, passing null is fine if constructor handles it
+        // or use a dummy implementation.
+        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.PROD, new DummyLogger());
+        FeatureContext user = new FeatureContext("user1");
+
+        // --- TEST 1: Flag is Missing -> Fail Closed (False) ---
+        boolean defaultFalse = service.isOn("missing_flag", user, false);
+        assertFalse(defaultFalse, "Should return false (default) when flag is missing");
+
+        // Scenario: A critical kill-switch. If we can't find it, assume we should run normally (True).
+        boolean defaultTrue = service.isOn("missing_flag", user, true);
+        assertTrue(defaultTrue, "Should return true (default) when flag is missing");
+    }
+
+    @Test
+    void testFallbackIgnoredIfFlagExists() {
+        MockEnvRepository repo = new MockEnvRepository();
+        FeatureFlag existingFlag = new FeatureFlag("known_flag", false); // Defined as OFF
+        repo.setMockData(Environment.PROD, new FlagConfig("v1", Collections.singletonList(existingFlag)));
+
+        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.PROD, new DummyLogger());
+        FeatureContext user = new FeatureContext("user1");
+
+
+        boolean result = service.isOn("known_flag", user, true);
+
+        assertFalse(result, "Should use real flag value (false) even if default is true");
+    }
+
+    // Dummy Logger for test
+    static class DummyLogger implements AuditLogger {
+        public void logChange(String env, String p, String n, String a) {}
+    }
+
     // Simple Mock for the Interview
     static class MockEnvRepository implements FeatureFlagRepository {
         java.util.Map<Environment, FlagConfig> data = new java.util.HashMap<>();

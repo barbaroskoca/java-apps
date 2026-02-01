@@ -31,13 +31,29 @@ public class MultiEnvFlagService {
         loadConfig();
     }
 
-    // --- READ PATH (High Concurrency) ---
     public boolean isOn(String flagKey, FeatureContext context) {
-        return currentConfig.get().getFlags().stream()
-                .filter(f -> f.getKey().equals(flagKey))
-                .findFirst()
-                .map(f -> f.isEnabled(context))
-                .orElse(false);
+        return isOn(flagKey, context, false);
+    }
+
+    public boolean isOn(String flagKey, FeatureContext context, boolean defaultValue) {
+        try {
+            // Safety Check: If config is totally empty/null (e.g., during startup error)
+            FlagConfig config = currentConfig.get();
+            if (config == null || config.getFlags() == null) {
+                return defaultValue;
+            }
+
+            return config.getFlags().stream()
+                    .filter(f -> f.getKey().equals(flagKey))
+                    .findFirst()
+                    .map(f -> f.isEnabled(context))
+                    .orElse(defaultValue); // <--- HERE is the logic
+
+        } catch (Exception e) {
+            // "Fail-Safe": If anything crashes during evaluation, return the default
+            System.err.println("Error evaluating flag '" + flagKey + "': " + e.getMessage());
+            return defaultValue;
+        }
     }
 
     // --- UPDATE STRATEGY 1: PULL (Polling) ---

@@ -172,8 +172,8 @@ Filtering, sorting, pagination.
 - [X]  Add multi-env support (dev/staging/prod)
 - [X]  Add push-based update model
 - [X]  Add version history
-- [ ]  Add audit logs
-- [ ]  Add fallback / default flag behavior
+- [X]  Add audit logs
+- [X]  Add fallback / default flag behavior
 
 ---
 
