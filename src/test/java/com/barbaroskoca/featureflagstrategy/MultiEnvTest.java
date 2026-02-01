@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MultiEnvTest {
 
+    TestAuditLogger logger = new TestAuditLogger();
+
     @Test
     void testEnvironmentsAreIsolated() {
         // --- SETUP ---
@@ -23,8 +25,8 @@ class MultiEnvTest {
         repo.setMockData(Environment.PROD, new FlagConfig("v1", Arrays.asList(prodFlag)));
 
         // --- EXECUTE ---
-        MultiEnvFlagService devService = new MultiEnvFlagService(repo, Environment.DEV);
-        MultiEnvFlagService prodService = new MultiEnvFlagService(repo, Environment.PROD);
+        MultiEnvFlagService devService = new MultiEnvFlagService(repo, Environment.DEV, logger);
+        MultiEnvFlagService prodService = new MultiEnvFlagService(repo, Environment.PROD, logger);
 
         FeatureContext user = new FeatureContext("user1");
 
@@ -38,7 +40,7 @@ class MultiEnvTest {
         MockEnvRepository repo = new MockEnvRepository();
         repo.setMockData(Environment.DEV, new FlagConfig("v1", Collections.emptyList()));
 
-        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.DEV);
+        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.DEV, logger);
 
         // Call load again
         service.loadConfig();
@@ -54,7 +56,7 @@ class MultiEnvTest {
         MockEnvRepository repo = new MockEnvRepository();
         repo.setMockData(Environment.PROD, new FlagConfig("v1", Collections.emptyList()));
 
-        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.PROD);
+        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.PROD, logger);
 
         assertEquals("v1", service.getCurrentVersion(), "Should start with v1");
 
@@ -78,6 +80,33 @@ class MultiEnvTest {
         assertTrue(success);
         assertEquals("v2", service.getCurrentVersion(), "Should be back to v2");
         assertEquals(1, service.getHistorySize(), "v2 is active, so history contains only v1");
+    }
+
+    @Test
+    void testAuditLogsAreRecorded() {
+        // --- SETUP ---
+        MockEnvRepository repo = new MockEnvRepository();
+        repo.setMockData(Environment.PROD, new FlagConfig("v1", Collections.emptyList()));
+
+        // 1. Start Service (Transitions v0 -> v1)
+        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.PROD, logger);
+
+        // Assert Startup Log
+        // Note: Startup transitions from "0" -> "v1"
+        assertEquals(1, logger.logs.size());
+        assertTrue(logger.logs.get(0).contains("UPDATE: 0 -> v1"));
+
+        // 2. Push Update (Transitions v1 -> v2)
+        service.onPushReceived(new FlagConfig("v2", Collections.emptyList()));
+
+        assertEquals(2, logger.logs.size());
+        assertEquals("[PROD] UPDATE: v1 -> v2", logger.logs.get(1));
+
+        // 3. Rollback (Transitions v2 -> v1)
+        service.rollback();
+
+        assertEquals(3, logger.logs.size());
+        assertEquals("[PROD] ROLLBACK: v2 -> v1", logger.logs.get(2));
     }
 
     // Simple Mock for the Interview
@@ -108,6 +137,16 @@ class MultiEnvTest {
             }
             fetchCallCount++;
             return serverConfig;
+        }
+    }
+
+    static class TestAuditLogger implements AuditLogger {
+        List<String> logs = new ArrayList<>();
+
+        @Override
+        public void logChange(String env, String prev, String curr, String action) {
+            // Format: "[PROD] UPDATE: v1 -> v2"
+            logs.add(String.format("[%s] %s: %s -> %s", env, action, prev, curr));
         }
     }
 

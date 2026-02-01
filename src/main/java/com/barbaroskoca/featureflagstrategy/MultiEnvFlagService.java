@@ -16,9 +16,12 @@ public class MultiEnvFlagService {
     private final Deque<FlagConfig> history = new ConcurrentLinkedDeque<>();
     private static final int MAX_HISTORY_SIZE = 10;
 
-    public MultiEnvFlagService(FeatureFlagRepository repository, Environment environment) {
+    private final AuditLogger auditLogger;
+
+    public MultiEnvFlagService(FeatureFlagRepository repository, Environment environment, AuditLogger auditLogger) {
         this.repository = repository;
         this.environment = environment;
+        this.auditLogger = auditLogger;
 
         // Initialize with default/empty
         this.currentConfig = new AtomicReference<>(
@@ -78,7 +81,14 @@ public class MultiEnvFlagService {
 
         // C. Update "Live" state
         currentConfig.set(newConfig);
-        System.out.println("Config updated. History size: " + history.size());
+
+        auditLogger.logChange(
+                environment.name(),
+                oldConfig.getVersion(),
+                newConfig.getVersion(),
+                "UPDATE"
+        );
+
     }
 
     public synchronized boolean rollback() {
@@ -87,7 +97,7 @@ public class MultiEnvFlagService {
             return false;
         }
 
-        // Pop the previous config
+        FlagConfig current = currentConfig.get();
         FlagConfig previousConfig = history.pop();
 
         System.out.println("ROLLBACK TRIGGERED. Reverting from " +
@@ -95,6 +105,14 @@ public class MultiEnvFlagService {
 
         // Set it as active
         currentConfig.set(previousConfig);
+
+        auditLogger.logChange(
+                environment.name(),
+                current.getVersion(),
+                previousConfig.getVersion(),
+                "ROLLBACK"
+        );
+
         return true;
     }
 
