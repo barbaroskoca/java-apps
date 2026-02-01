@@ -48,6 +48,38 @@ class MultiEnvTest {
         assertEquals(1, repo.fetchCallCount, "Should assume no-op if version matches"); // Conceptual assertion
     }
 
+    @Test
+    void testPushAndRollbackWorkflow() {
+        // 1. Setup Repo with V1 (Initial State)
+        MockEnvRepository repo = new MockEnvRepository();
+        repo.setMockData(Environment.PROD, new FlagConfig("v1", Collections.emptyList()));
+
+        MultiEnvFlagService service = new MultiEnvFlagService(repo, Environment.PROD);
+
+        assertEquals("v1", service.getCurrentVersion(), "Should start with v1");
+
+        // 2. PUSH: Received V2 update via Webhook
+        FlagConfig v2Config = new FlagConfig("v2", Collections.emptyList());
+        service.onPushReceived(v2Config);
+
+        assertEquals("v2", service.getCurrentVersion(), "Should update to v2 immediately");
+        assertEquals(1, service.getHistorySize(), "History should contain v1");
+
+        // 3. PUSH: Received V3 update
+        FlagConfig v3Config = new FlagConfig("v3", Collections.emptyList());
+        service.onPushReceived(v3Config);
+
+        assertEquals("v3", service.getCurrentVersion());
+        assertEquals(2, service.getHistorySize(), "History should contain v1, v2");
+
+        // 4. ROLLBACK: V3 is bad! Revert!
+        boolean success = service.rollback();
+
+        assertTrue(success);
+        assertEquals("v2", service.getCurrentVersion(), "Should be back to v2");
+        assertEquals(1, service.getHistorySize(), "v2 is active, so history contains only v1");
+    }
+
     // Simple Mock for the Interview
     static class MockEnvRepository implements FeatureFlagRepository {
         java.util.Map<Environment, FlagConfig> data = new java.util.HashMap<>();
@@ -77,6 +109,7 @@ class MultiEnvTest {
             fetchCallCount++;
             return serverConfig;
         }
-
     }
+
+
 }

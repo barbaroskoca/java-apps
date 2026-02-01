@@ -1,62 +1,109 @@
 package com.barbaroskoca.featureflagstrategy;
 
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.Map;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Collections;
-import java.util.stream.Collectors;
+import java.util.Deque;
 
 public class MultiEnvFlagService {
 
     private final FeatureFlagRepository repository;
-    private final Environment environment; // DEV, STAGING, or PROD
+    private final Environment environment;
 
-    // We store the Version alongside the Map
     private final AtomicReference<FlagConfig> currentConfig;
+
+    // Version History (Last 10 changes)
+    private final Deque<FlagConfig> history = new ConcurrentLinkedDeque<>();
+    private static final int MAX_HISTORY_SIZE = 10;
 
     public MultiEnvFlagService(FeatureFlagRepository repository, Environment environment) {
         this.repository = repository;
         this.environment = environment;
 
-        // Start with empty config, version "0"
+        // Initialize with default/empty
         this.currentConfig = new AtomicReference<>(
                 new FlagConfig("0", Collections.emptyList())
         );
 
-        // Initial Load (Synchronous)
         loadConfig();
     }
 
-    public void loadConfig() {
-        // 1. Get current version so we can send it to the DB
-        String currentVersion = currentConfig.get().getVersion();
-
-        // 2. Ask DB: "Give me PROD flags, but only if newer than currentVersion"
-        FlagConfig newConfig = repository.fetchConfig(environment, currentVersion);
-
-        // 3. Version Check: If null, the DB is telling us "Nothing changed"
-        if (newConfig == null) {
-            return;
-        }
-
-        // 4. Update Cache (Only if version changed)
-        System.out.println("Updating Cache for " + environment + " to version " + newConfig.getVersion());
-        currentConfig.set(newConfig);
-    }
-
+    // --- READ PATH (High Concurrency) ---
     public boolean isOn(String flagKey, FeatureContext context) {
-        // Extract the map from the current config object
-        // Note: In a real app, you might cache the Map separately to avoid converting list->map every read.
-        // For interview simplicity, we stream it here or assume FlagConfig holds a Map.
-
-        List<FeatureFlag> flags = currentConfig.get().getFlags();
-
-        // Find the flag (Linear search is fine for small lists, otherwise use Map)
-        return flags.stream()
+        return currentConfig.get().getFlags().stream()
                 .filter(f -> f.getKey().equals(flagKey))
                 .findFirst()
                 .map(f -> f.isEnabled(context))
                 .orElse(false);
+    }
+
+    // --- UPDATE STRATEGY 1: PULL (Polling) ---
+    public void loadConfig() {
+        String currentVersion = currentConfig.get().getVersion();
+        FlagConfig newConfig = repository.fetchConfig(environment, currentVersion);
+
+        if (newConfig != null) {
+            System.out.println("[POLL] Found new version: " + newConfig.getVersion());
+            applyUpdate(newConfig);
+        }
+    }
+
+    // --- UPDATE STRATEGY 2: PUSH (Webhook / Event) ---
+    public void onPushReceived(FlagConfig pushConfig) {
+        // 1. Validation: Ensure this push is for our environment
+        // (Assuming FlagConfig has an environment field, or we trust the source)
+
+        // 2. Version Check: Don't apply older versions
+        String currentVersion = currentConfig.get().getVersion();
+        if (pushConfig.getVersion().compareTo(currentVersion) <= 0) {
+            System.out.println("[PUSH] Ignored stale version: " + pushConfig.getVersion());
+            return;
+        }
+
+        System.out.println("[PUSH] Received update: " + pushConfig.getVersion());
+        applyUpdate(pushConfig);
+    }
+    // --- CORE LOGIC: History & State Management ---
+    private synchronized void applyUpdate(FlagConfig newConfig) {
+        FlagConfig oldConfig = currentConfig.get();
+
+        if (!oldConfig.getVersion().equals("0")) {
+            history.push(oldConfig);
+        }
+
+        // B. Prune history if too big
+        if (history.size() > MAX_HISTORY_SIZE) {
+            history.removeLast();
+        }
+
+        // C. Update "Live" state
+        currentConfig.set(newConfig);
+        System.out.println("Config updated. History size: " + history.size());
+    }
+
+    public synchronized boolean rollback() {
+        if (history.isEmpty()) {
+            System.err.println("Cannot rollback: History is empty");
+            return false;
+        }
+
+        // Pop the previous config
+        FlagConfig previousConfig = history.pop();
+
+        System.out.println("ROLLBACK TRIGGERED. Reverting from " +
+                currentConfig.get().getVersion() + " to " + previousConfig.getVersion());
+
+        // Set it as active
+        currentConfig.set(previousConfig);
+        return true;
+    }
+
+    // For testing/monitoring
+    public int getHistorySize() {
+        return history.size();
+    }
+
+    public String getCurrentVersion() {
+        return currentConfig.get().getVersion();
     }
 }
