@@ -170,8 +170,8 @@ Filtering, sorting, pagination.
 ### Checklist
 
 - [X]  Add multi-env support (dev/staging/prod)
-- [ ]  Add push-based update model
-- [ ]  Add version history
+- [X]  Add push-based update model
+- [X]  Add version history
 - [ ]  Add audit logs
 - [ ]  Add fallback / default flag behavior
 
