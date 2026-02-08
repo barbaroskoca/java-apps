@@ -13,7 +13,7 @@ public class PubSubService {
         System.out.println("Subscriber " + subscriber.getId() + " joined " + topic);
     }
 
-    public void unSubscribe(String topic, Subscriber subscriber) {
+    public void unsubscribe(String topic, Subscriber subscriber) {
         Set<Subscriber> subscribers = topics.get(topic);
         if (subscribers != null) {
             subscribers.remove(subscriber);

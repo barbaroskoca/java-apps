@@ -5,9 +5,12 @@ public class InMemoryPubSub {
         PubSubService broker = new PubSubService();
 
         Subscriber emailService = new Subscriber() {
+            @Override
             public void onMessage(String topic, Object message) {
                 System.out.println("Email service received " + message);
             }
+            
+            @Override
             public String getId() { return "Email_1"; }
         };
 
