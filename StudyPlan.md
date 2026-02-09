@@ -183,8 +183,8 @@ Filtering, sorting, pagination.
 
 ### Checklist
 
-- [ ]  Create topics & subscriber registry
-- [ ]  Asynchronous message delivery
+- [X]  Create topics & subscriber registry
+- [X]  Asynchronous message delivery
 - [ ]  Handle slow subscribers (buffer vs drop)
 - [ ]  Add unsubscribe support
 - [ ]  Write load test
