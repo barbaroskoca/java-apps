@@ -185,9 +185,9 @@ Filtering, sorting, pagination.
 
 - [X]  Create topics & subscriber registry
 - [X]  Asynchronous message delivery
-- [ ]  Handle slow subscribers (buffer vs drop)
-- [ ]  Add unsubscribe support
-- [ ]  Write load test
+- [X]  Handle slow subscribers (buffer vs drop)
+- [X]  Add unsubscribe support
+- [X]  Write load test
 
 ---
 
